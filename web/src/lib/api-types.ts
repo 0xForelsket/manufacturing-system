@@ -49,6 +49,11 @@ export interface ApiErrorResponse {
   };
 }
 
+export interface CursorPage {
+  hasMore: boolean;
+  nextCursor: string | null;
+}
+
 export interface WorkInstructionListItem {
   instructionId: string;
   title: string;
@@ -164,6 +169,7 @@ export interface AuditEventItem {
 
 export interface AuditEventsResponse {
   items: AuditEventItem[];
+  page: CursorPage;
 }
 
 export type SkillAssignmentStatus = "assigned" | "in_progress" | "completed";
@@ -223,6 +229,7 @@ export interface SkillAssignmentItem {
 
 export interface SkillAssignmentListResponse {
   items: SkillAssignmentItem[];
+  page: CursorPage;
 }
 
 export interface SkillMatrixSkill {
@@ -394,6 +401,7 @@ export interface MesDispatchBoardResponse {
 
 export interface MesWorkOrderListResponse {
   items: MesWorkOrderItem[];
+  page: CursorPage;
 }
 
 export interface MesWorkOrderDetailResponse extends MesWorkOrderItem {
@@ -615,6 +623,7 @@ export interface MesExceptionItem {
 
 export interface MesExceptionListResponse {
   items: MesExceptionItem[];
+  page: CursorPage;
 }
 
 export type MesExceptionCreateResponse = MesExceptionItem;

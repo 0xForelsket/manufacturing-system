@@ -67,7 +67,7 @@
 ### POST `/api/v1/work-instructions/:instructionId/publish`
 - Purpose: publish new instruction revision and optionally create retraining assignments.
 - Request fields:
-  - `content` (required)
+  - `content` (required JSON object, max `256KB`)
   - `assignRetraining` (default `true`)
   - `dueInDays` (`1-365`, default `14`)
 
@@ -79,6 +79,8 @@
 
 ### GET `/api/v1/skills/assignments`
 - Purpose: list skill assignments (manager-scoped or self-scoped).
+- Supports cursor pagination (`cursor`) when `sort=createdAt`.
+- Response includes `page: { hasMore, nextCursor }`.
 
 ### POST `/api/v1/skills/assignments`
 - Purpose: assign skill to user in scope.
@@ -98,7 +100,9 @@
   - `entityId` (required)
   - `action` (optional)
   - `from`/`to` (optional)
+  - `cursor` (optional)
   - `limit` (optional, default `50`, max `500`)
+- Response includes `page: { hasMore, nextCursor }`.
 - Errors: `400 UNSUPPORTED_ENTITY_TYPE`, `404 ENTITY_NOT_FOUND`, `403 FORBIDDEN`.
 
 ## MES Endpoints

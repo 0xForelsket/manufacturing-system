@@ -3,9 +3,11 @@ import { Router } from "express";
 import { z } from "zod";
 import { assertLineScope, hasPermission, requireAuthContext } from "../auth/permissions.js";
 import { AppError } from "../lib/errors.js";
+import { decodeCursorToken, encodeCursorToken } from "../lib/cursor.js";
 import { prisma } from "../lib/prisma.js";
 import { requirePermission } from "../middleware/rbac.js";
 import { createAuditEvent } from "../services/audit-service.js";
+import { skillAssignmentInclude } from "../services/includes.js";
 
 const skillListQuerySchema = z.object({
   line: z.string().min(1),
@@ -32,7 +34,13 @@ const skillAssignmentListQuerySchema = z.object({
   dueBefore: z.coerce.date().optional(),
   dueAfter: z.coerce.date().optional(),
   sort: z.enum(["dueAt", "createdAt"]).default("createdAt"),
+  cursor: z.string().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100)
+});
+
+const skillAssignmentCursorSchema = z.object({
+  createdAt: z.string().datetime(),
+  assignmentId: z.string().min(1)
 });
 
 const skillAssignmentCreateBodySchema = z.object({
@@ -265,55 +273,69 @@ skillsRouter.get("/skills/assignments", requirePermission("skill:read"), async (
         }
       : undefined;
 
+    if (query.sort === "dueAt" && query.cursor) {
+      throw new AppError(400, "CURSOR_SORT_NOT_SUPPORTED", "Cursor pagination is only supported when sort=createdAt");
+    }
+
+    const cursor = query.cursor
+      ? decodeCursorToken(query.cursor, skillAssignmentCursorSchema)
+      : null;
+
+    const take = query.limit + 1;
+
     const orderBy = query.sort === "dueAt"
       ? [{ dueAt: "asc" as const }, { createdAt: "desc" as const }]
-      : [{ createdAt: "desc" as const }];
+      : [{ createdAt: "desc" as const }, { id: "desc" as const }];
 
     const items = await prisma.skillAssignment.findMany({
       where: {
-        line: query.line,
-        assigneeUserId,
-        status: query.status,
-        dueAt: dueAtFilter
+        AND: [
+          {
+            line: query.line,
+            assigneeUserId,
+            status: query.status,
+            dueAt: dueAtFilter
+          },
+          cursor
+            ? {
+              OR: [
+                {
+                  createdAt: {
+                    lt: new Date(cursor.createdAt)
+                  }
+                },
+                {
+                  createdAt: new Date(cursor.createdAt),
+                  id: {
+                    lt: cursor.assignmentId
+                  }
+                }
+              ]
+            }
+            : {}
+        ]
       },
       orderBy,
-      take: query.limit,
-      include: {
-        skill: {
-          select: {
-            id: true,
-            key: true,
-            name: true,
-            description: true,
-            active: true
-          }
-        },
-        assignee: {
-          select: {
-            id: true,
-            email: true,
-            displayName: true
-          }
-        },
-        assignedBy: {
-          select: {
-            id: true,
-            email: true,
-            displayName: true
-          }
-        },
-        completedBy: {
-          select: {
-            id: true,
-            email: true,
-            displayName: true
-          }
-        }
-      }
+      take,
+      include: skillAssignmentInclude
     });
 
+    const hasMore = items.length > query.limit;
+    const sliced = hasMore ? items.slice(0, query.limit) : items;
+    const last = sliced[sliced.length - 1];
+    const nextCursor = hasMore && query.sort === "createdAt" && last
+      ? encodeCursorToken({
+        createdAt: last.createdAt.toISOString(),
+        assignmentId: last.id
+      })
+      : null;
+
     res.status(200).json({
-      items: items.map(mapAssignment)
+      items: sliced.map(mapAssignment),
+      page: {
+        hasMore,
+        nextCursor
+      }
     });
   } catch (error) {
     next(error);

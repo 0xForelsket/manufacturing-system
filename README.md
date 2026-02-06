@@ -144,6 +144,19 @@ bun run worker:mes-escalations
 - `GET /api/v1/health/ready` (readiness with DB/Redis/worker checks)
 - `GET /api/v1/metrics` (Prometheus metrics; internal network use)
 
+## API Notes
+- Cursor pagination is available on:
+  - `GET /api/v1/audit-events`
+  - `GET /api/v1/skills/assignments`
+  - `GET /api/v1/mes/work-orders`
+  - `GET /api/v1/mes/exceptions` (only when `sort=createdAt`)
+- Paginated responses include `page: { hasMore, nextCursor }`.
+- JSON payload guardrails:
+  - `work-instructions publish content` must be an object (max 256KB).
+  - `mes integration payload` must be an object (max 128KB).
+  - `mes preferences payload` must be an object (max 32KB; strict schemas for known namespaces).
+  - `mes planner template scheduleDefaults` allows only known scheduling keys.
+
 Ops documentation:
 - `docs/ops/pilot_operations_runbook.md`
 - `docs/ops/monitoring_and_alert_thresholds.md`

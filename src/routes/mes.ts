@@ -19,16 +19,29 @@ import { Router } from "express";
 import { z } from "zod";
 import { assertLineScope, hasPermission, requireAuthContext } from "../auth/permissions.js";
 import { verifySecret } from "../auth/secret.js";
+import { decodeCursorToken, encodeCursorToken } from "../lib/cursor.js";
 import { AppError } from "../lib/errors.js";
 import { sha256 } from "../lib/hash.js";
+import { boundedJsonObjectSchema } from "../lib/json-schema.js";
 import { prisma } from "../lib/prisma.js";
 import { requirePermission } from "../middleware/rbac.js";
 import { createAuditEvent } from "../services/audit-service.js";
+import {
+  mesExceptionInclude,
+  userSummarySelect,
+  workOrderBaseInclude
+} from "../services/includes.js";
 import { fetchMesKpiSnapshot } from "../services/mes-kpi-adapter.js";
 import {
   DEFAULT_EXCEPTION_ESCALATION_POLICY,
   normalizeEscalationRoles
 } from "../services/mes-exception-escalation-service.js";
+import {
+  buildMesExceptionListWhere,
+  buildMesExceptionOrderBy,
+  buildMesExceptionTake
+} from "../services/mes/exception-service.js";
+import { buildWorkOrderListWhere } from "../services/mes/work-order-service.js";
 
 const queryBooleanSchema = z.preprocess((value) => {
   if (typeof value === "string") {
@@ -75,6 +88,7 @@ const workOrderListQuerySchema = z.object({
   line: z.string().min(1),
   machineId: z.string().min(1).optional(),
   status: z.nativeEnum(WorkOrderStatus).optional(),
+  cursor: z.string().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50)
 });
 
@@ -106,7 +120,7 @@ const productionEventBodySchema = z.object({
   note: z.string().max(1_000).optional(),
   machineId: z.string().min(1).optional(),
   occurredAt: z.coerce.date().optional(),
-  metadata: z.unknown().optional()
+  metadata: boundedJsonObjectSchema({ fieldName: "metadata", maxBytes: 16_384 }).optional()
 });
 
 const downtimeCreateBodySchema = z.object({
@@ -223,7 +237,7 @@ const integrationCreateBodySchema = z.object({
   entityType: z.string().min(1).max(80),
   entityId: z.string().min(1).max(120),
   workOrderId: z.string().min(1).optional(),
-  payload: z.unknown().optional()
+  payload: boundedJsonObjectSchema({ fieldName: "payload", maxBytes: 131_072 }).optional()
 });
 
 const integrationListQuerySchema = z.object({
@@ -262,6 +276,7 @@ const mesExceptionListQuerySchema = z.object({
   includeSnoozed: queryBooleanSchema.optional().default(false),
   search: z.string().trim().max(160).optional(),
   sort: z.enum(["createdAt", "updatedAt", "severity", "ackDueAt", "resolveDueAt"]).default("createdAt"),
+  cursor: z.string().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50)
 });
 
@@ -401,7 +416,7 @@ const mesPreferenceQuerySchema = z.object({
 const mesPreferenceUpsertBodySchema = z.object({
   line: z.string().min(1),
   namespace: z.string().min(1).max(120),
-  payload: z.unknown()
+  payload: boundedJsonObjectSchema({ fieldName: "payload", maxBytes: 32_768 })
 });
 
 const plannerTemplateQuerySchema = z.object({
@@ -413,18 +428,48 @@ const plannerTemplateParamsSchema = z.object({
   templateId: z.string().min(1)
 });
 
+const plannerScheduleDefaultsSchema = z.object({
+  machineId: z.string().min(1).nullable().optional(),
+  scheduledStartAt: z.string().datetime().nullable().optional(),
+  plannedDurationMinutes: z.coerce.number().int().min(5).max(1_440).nullable().optional(),
+  dueAt: z.string().datetime().nullable().optional(),
+  priority: z.coerce.number().int().min(1).max(5).nullable().optional(),
+  schedulerNote: z.string().max(500).nullable().optional()
+}).strict();
+
 const plannerTemplateCreateBodySchema = z.object({
   line: z.string().min(1),
   name: z.string().min(1).max(120),
   description: z.string().max(1_000).optional(),
-  scheduleDefaults: z.record(z.unknown())
+  scheduleDefaults: plannerScheduleDefaultsSchema
 });
 
 const plannerTemplateUpdateBodySchema = z.object({
   name: z.string().min(1).max(120).optional(),
   description: z.string().max(1_000).nullable().optional(),
-  scheduleDefaults: z.record(z.unknown()).optional()
+  scheduleDefaults: plannerScheduleDefaultsSchema.optional()
 });
+
+const workOrderListCursorSchema = z.object({
+  workOrderId: z.string().min(1)
+});
+
+const mesExceptionCursorSchema = z.object({
+  createdAt: z.string().datetime(),
+  exceptionId: z.string().min(1)
+});
+
+const mesSavedFiltersPreferenceSchema = z.object({
+  status: z.enum(["all", "open", "acknowledged", "resolved"]).optional(),
+  ownerUserId: z.string().max(120).optional(),
+  search: z.string().max(160).optional(),
+  includeSnoozed: z.boolean().optional(),
+  sort: z.enum(["createdAt", "updatedAt", "severity", "ackDueAt", "resolveDueAt"]).optional()
+}).strict();
+
+const mesDashboardLayoutPreferenceSchema = z.object({
+  showMyTasksPanel: z.boolean().optional()
+}).strict();
 
 const dispatchBulkScheduleBodySchema = z.object({
   line: z.string().min(1),
@@ -1421,6 +1466,18 @@ function mapUserPreference(item: {
   };
 }
 
+function normalizePreferencePayload(namespace: string, payload: Record<string, unknown>): Record<string, unknown> {
+  if (namespace === "mes.exception.saved_filters") {
+    return mesSavedFiltersPreferenceSchema.parse(payload);
+  }
+
+  if (namespace === "mes.dashboard.layout") {
+    return mesDashboardLayoutPreferenceSchema.parse(payload);
+  }
+
+  return payload;
+}
+
 function mapChangeoverStandard(item: {
   id: string;
   line: string;
@@ -1724,70 +1781,72 @@ mesRouter.get("/mes/work-orders", requirePermission("mes:read"), async (req, res
     const query = workOrderListQuerySchema.parse(req.query);
     assertLineScope(req, query.line);
 
+    const cursor = query.cursor
+      ? decodeCursorToken(query.cursor, workOrderListCursorSchema)
+      : null;
+
     if (query.machineId) {
       await assertMachineMatchesLine(query.machineId, query.line);
     }
 
+    if (cursor) {
+      const cursorOrder = await prisma.workOrder.findUnique({
+        where: {
+          id: cursor.workOrderId
+        },
+        select: {
+          id: true,
+          line: true
+        }
+      });
+      if (!cursorOrder || cursorOrder.line !== query.line) {
+        throw new AppError(400, "INVALID_CURSOR", "Cursor is invalid");
+      }
+    }
+
+    const take = query.limit + 1;
+
     const items = await prisma.workOrder.findMany({
-      where: {
+      where: buildWorkOrderListWhere({
         line: query.line,
         machineId: query.machineId,
         status: query.status
-      },
+      }),
       orderBy: [
         { status: "asc" },
         { priority: "desc" },
         { dueAt: "asc" },
         { scheduledStartAt: "asc" },
-        { createdAt: "desc" }
+        { createdAt: "desc" },
+        { id: "desc" }
       ],
-      take: query.limit,
-      include: {
-        machine: {
-          select: {
-            id: true,
-            name: true,
-            line: true
-          }
-        },
-        createdBy: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true
-          }
-        },
-        startedBy: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true
-          }
-        },
-        completedBy: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true
-          }
-        },
-        operations: {
-          orderBy: { sequence: "asc" },
-          include: {
-            assignedUser: {
-              select: {
-                id: true,
-                displayName: true,
-                email: true
-              }
-            }
-          }
+      take,
+      ...(cursor
+        ? {
+          cursor: {
+            id: cursor.workOrderId
+          },
+          skip: 1
         }
-      }
+        : {}),
+      include: workOrderBaseInclude
     });
 
+    const hasMore = items.length > query.limit;
+    const sliced = hasMore ? items.slice(0, query.limit) : items;
+    const last = sliced[sliced.length - 1];
+    const nextCursor = hasMore && last
+      ? encodeCursorToken({
+        workOrderId: last.id
+      })
+      : null;
+
     res.status(200).json({
-      items: items.map(mapWorkOrder)
+      items: sliced.map(mapWorkOrder),
+      page: {
+        hasMore,
+        nextCursor
+      }
     });
   } catch (error) {
     next(error);
@@ -1801,46 +1860,7 @@ mesRouter.get("/mes/work-orders/:workOrderId", requirePermission("mes:read"), as
     const workOrder = await prisma.workOrder.findUnique({
       where: { id: workOrderId },
       include: {
-        machine: {
-          select: {
-            id: true,
-            name: true,
-            line: true
-          }
-        },
-        createdBy: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true
-          }
-        },
-        startedBy: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true
-          }
-        },
-        completedBy: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true
-          }
-        },
-        operations: {
-          orderBy: { sequence: "asc" },
-          include: {
-            assignedUser: {
-              select: {
-                id: true,
-                displayName: true,
-                email: true
-              }
-            }
-          }
-        },
+        ...workOrderBaseInclude,
         productionEvents: {
           orderBy: { occurredAt: "desc" },
           take: 50,
@@ -3151,115 +3171,36 @@ mesRouter.get("/mes/exceptions", requirePermission("mes:read"), async (req, res,
     const query = mesExceptionListQuerySchema.parse(req.query);
     assertLineScope(req, query.line);
 
+    if (query.cursor && query.sort !== "createdAt") {
+      throw new AppError(400, "CURSOR_SORT_NOT_SUPPORTED", "Cursor pagination is only supported when sort=createdAt");
+    }
+
+    const cursor = query.cursor
+      ? decodeCursorToken(query.cursor, mesExceptionCursorSchema)
+      : null;
+
     if (query.machineId) {
       await assertMachineMatchesLine(query.machineId, query.line);
     }
 
-    const filterClauses: Prisma.MesExceptionWhereInput[] = [
-      {
-        line: query.line
-      }
-    ];
-    if (query.status) {
-      filterClauses.push({ status: query.status });
-    }
-    if (query.machineId) {
-      filterClauses.push({ machineId: query.machineId });
-    }
-    if (query.workOrderId) {
-      filterClauses.push({ workOrderId: query.workOrderId });
-    }
-    if (query.ownerUserId) {
-      filterClauses.push({ ownerUserId: query.ownerUserId });
-    }
-    if (!query.includeSnoozed) {
-      const now = new Date();
-      filterClauses.push({
-        OR: [
-          { snoozedUntil: null },
-          {
-            snoozedUntil: {
-              lte: now
-            }
-          }
-        ]
-      });
-    }
-    const search = query.search?.trim();
-    if (search) {
-      filterClauses.push({
-        OR: [
-          {
-            title: {
-              contains: search,
-              mode: "insensitive"
-            }
-          },
-          {
-            description: {
-              contains: search,
-              mode: "insensitive"
-            }
-          },
-          {
-            type: {
-              contains: search,
-              mode: "insensitive"
-            }
-          }
-        ]
-      });
-    }
-
-    let orderBy:
-      | Prisma.MesExceptionOrderByWithRelationInput
-      | Array<Prisma.MesExceptionOrderByWithRelationInput>;
-    if (query.sort === "updatedAt") {
-      orderBy = [{ updatedAt: "desc" }];
-    } else if (query.sort === "ackDueAt") {
-      orderBy = [{ ackDueAt: "asc" }, { createdAt: "desc" }];
-    } else if (query.sort === "resolveDueAt") {
-      orderBy = [{ resolveDueAt: "asc" }, { createdAt: "desc" }];
-    } else {
-      orderBy = [{ createdAt: "desc" }];
-    }
+    const where = buildMesExceptionListWhere({
+      line: query.line,
+      status: query.status,
+      machineId: query.machineId,
+      workOrderId: query.workOrderId,
+      ownerUserId: query.ownerUserId,
+      includeSnoozed: query.includeSnoozed,
+      search: query.search,
+      cursor
+    });
+    const orderBy = buildMesExceptionOrderBy(query.sort);
+    const take = buildMesExceptionTake(query.sort, query.limit);
 
     let items = await prisma.mesException.findMany({
-      where: {
-        AND: filterClauses
-      },
+      where,
       orderBy,
-      take: query.limit,
-      include: {
-        raisedBy: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true
-          }
-        },
-        owner: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true
-          }
-        },
-        acknowledgedBy: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true
-          }
-        },
-        resolvedBy: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true
-          }
-        }
-      }
+      take,
+      include: mesExceptionInclude
     });
 
     if (query.sort === "severity") {
@@ -3268,8 +3209,22 @@ mesRouter.get("/mes/exceptions", requirePermission("mes:read"), async (req, res,
         .sort((left, right) => compareExceptionSeverity(left.severity, right.severity) || right.createdAt.getTime() - left.createdAt.getTime());
     }
 
+    const hasMore = query.sort === "createdAt" && items.length > query.limit;
+    const sliced = hasMore ? items.slice(0, query.limit) : items;
+    const last = sliced[sliced.length - 1];
+    const nextCursor = hasMore && last
+      ? encodeCursorToken({
+        createdAt: last.createdAt.toISOString(),
+        exceptionId: last.id
+      })
+      : null;
+
     res.status(200).json({
-      items: items.map(mapMesException)
+      items: sliced.map(mapMesException),
+      page: {
+        hasMore,
+        nextCursor
+      }
     });
   } catch (error) {
     next(error);
@@ -7056,6 +7011,8 @@ mesRouter.put("/mes/preferences", requirePermission("mes:read"), async (req, res
     const body = mesPreferenceUpsertBodySchema.parse(req.body);
     assertLineScope(req, body.line);
 
+    const normalizedPayload = normalizePreferencePayload(body.namespace, body.payload);
+
     const updated = await prisma.$transaction(async (tx) => {
       const preference = await tx.userPreference.upsert({
         where: {
@@ -7069,10 +7026,10 @@ mesRouter.put("/mes/preferences", requirePermission("mes:read"), async (req, res
           userId: auth.user.id,
           line: body.line,
           namespace: body.namespace,
-          payload: body.payload as Prisma.InputJsonValue
+          payload: normalizedPayload as Prisma.InputJsonValue
         },
         update: {
-          payload: body.payload as Prisma.InputJsonValue
+          payload: normalizedPayload as Prisma.InputJsonValue
         }
       });
 

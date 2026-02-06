@@ -27,6 +27,12 @@ components:
         type: integer
         minimum: 1
         maximum: 500
+    CursorParam:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
   schemas:
     ErrorResponse:
       type: object
@@ -62,6 +68,16 @@ components:
         email:
           type: string
           format: email
+
+    CursorPage:
+      type: object
+      required: [hasMore, nextCursor]
+      properties:
+        hasMore:
+          type: boolean
+        nextCursor:
+          type: string
+          nullable: true
 
     AuthUser:
       type: object
@@ -446,12 +462,14 @@ components:
 
     SkillAssignmentListResponse:
       type: object
-      required: [items]
+      required: [items, page]
       properties:
         items:
           type: array
           items:
             $ref: '#/components/schemas/SkillAssignmentItem'
+        page:
+          $ref: '#/components/schemas/CursorPage'
 
     SkillMatrixResponse:
       type: object
@@ -542,12 +560,14 @@ components:
 
     AuditEventsResponse:
       type: object
-      required: [items]
+      required: [items, page]
       properties:
         items:
           type: array
           items:
             $ref: '#/components/schemas/AuditEventItem'
+        page:
+          $ref: '#/components/schemas/CursorPage'
 
     MesKpiSnapshotResponse:
       type: object
@@ -752,12 +772,14 @@ components:
 
     MesWorkOrderListResponse:
       type: object
-      required: [items]
+      required: [items, page]
       properties:
         items:
           type: array
           items:
             $ref: '#/components/schemas/MesWorkOrderItem'
+        page:
+          $ref: '#/components/schemas/CursorPage'
 
     MesDispatchWorkOrderItem:
       allOf:
@@ -975,12 +997,14 @@ components:
 
     MesExceptionListResponse:
       type: object
-      required: [items]
+      required: [items, page]
       properties:
         items:
           type: array
           items:
             $ref: '#/components/schemas/MesExceptionItem'
+        page:
+          $ref: '#/components/schemas/CursorPage'
 
     MesExceptionBulkResponse:
       type: object
@@ -1328,6 +1352,35 @@ components:
           items:
             $ref: '#/components/schemas/MesShiftHandoverTemplateItem'
 
+    PlannerScheduleDefaults:
+      type: object
+      additionalProperties: false
+      properties:
+        machineId:
+          type: string
+          nullable: true
+        scheduledStartAt:
+          type: string
+          format: date-time
+          nullable: true
+        plannedDurationMinutes:
+          type: integer
+          minimum: 5
+          maximum: 1440
+          nullable: true
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+          nullable: true
+        schedulerNote:
+          type: string
+          nullable: true
+
     MesPlannerTemplateItem:
       type: object
       required: [templateId, line, name, scheduleDefaults, createdAt, updatedAt, createdBy]
@@ -1341,7 +1394,8 @@ components:
         description:
           type: string
           nullable: true
-        scheduleDefaults: {}
+        scheduleDefaults:
+          $ref: '#/components/schemas/PlannerScheduleDefaults'
         createdAt:
           type: string
           format: date-time
@@ -1375,7 +1429,9 @@ components:
           type: string
         namespace:
           type: string
-        payload: {}
+        payload:
+          type: object
+          additionalProperties: true
         createdAt:
           type: string
           format: date-time
@@ -1396,7 +1452,9 @@ components:
           allOf:
             - $ref: '#/components/schemas/MesPreferenceItem'
           nullable: true
-        payload: {}
+        payload:
+          type: object
+          additionalProperties: true
 
     MesHandoverPrintSummaryResponse:
       type: object
@@ -2020,6 +2078,7 @@ paths:
             type: string
             format: date-time
         - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
       responses:
         '200':
           description: Audit events
@@ -2202,7 +2261,10 @@ paths:
               type: object
               required: [content]
               properties:
-                content: {}
+                content:
+                  type: object
+                  additionalProperties: true
+                  description: JSON object payload. Runtime limit is 256KB.
                 assignRetraining:
                   type: boolean
                   default: true
@@ -2295,6 +2357,7 @@ paths:
             type: string
             enum: [createdAt, dueAt]
         - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
       responses:
         '200':
           description: Assignment list
@@ -2415,6 +2478,7 @@ paths:
             type: string
             enum: [planned, in_progress, completed, cancelled]
         - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
       responses:
         '200':
           description: Work orders
@@ -2722,7 +2786,8 @@ paths:
                   type: string
                 description:
                   type: string
-                scheduleDefaults: {}
+                scheduleDefaults:
+                  $ref: '#/components/schemas/PlannerScheduleDefaults'
       responses:
         '201':
           description: Planner template created
@@ -2752,7 +2817,8 @@ paths:
                 description:
                   type: string
                   nullable: true
-                scheduleDefaults: {}
+                scheduleDefaults:
+                  $ref: '#/components/schemas/PlannerScheduleDefaults'
       responses:
         '200':
           description: Planner template updated
@@ -2803,7 +2869,10 @@ paths:
                   type: string
                 namespace:
                   type: string
-                payload: {}
+                payload:
+                  type: object
+                  additionalProperties: true
+                  description: Namespace-scoped JSON object. Runtime limit is 32KB.
       responses:
         '200':
           description: Preference upserted
@@ -2866,7 +2935,9 @@ paths:
           schema:
             type: string
             enum: [createdAt, updatedAt, severity, ackDueAt, resolveDueAt]
+            description: Cursor pagination is only supported when sort=createdAt.
         - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
       responses:
         '200':
           description: Exception list

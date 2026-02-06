@@ -40,6 +40,10 @@ Permission split:
 - Operator execution endpoints require `mes:execute`.
 - Manage-only lifecycle endpoints (e.g. nonconformance disposition, integration retry) require `mes:manage`.
 
+Pagination:
+- `GET /mes/work-orders` supports optional cursor pagination via `cursor`.
+- Response includes `page: { hasMore, nextCursor }`.
+
 ### 2) Downtime + OEE
 - `POST /mes/downtime-events`
 - `PATCH /mes/downtime-events/:eventId/close`
@@ -85,6 +89,11 @@ Schedule patch supports:
 - `GET /mes/exception-escalation-policy` (`mes:read`)
 - `PUT /mes/exception-escalation-policy` (`mes:manage`)
 - `GET /mes/exceptions/escalations` (`mes:read`)
+
+Pagination:
+- `GET /mes/exceptions` supports optional cursor pagination when `sort=createdAt`.
+- Response includes `page: { hasMore, nextCursor }`.
+- Requests using `cursor` with other sort fields return `400 CURSOR_SORT_NOT_SUPPORTED`.
 
 Exception statuses:
 - `open`
@@ -174,6 +183,9 @@ Signoff behavior:
 - `GET /mes/integration-sync/reconciliation`
 - `PATCH /mes/integration-sync/:jobId/retry`
 
+Payload constraints:
+- `POST /mes/integration-sync` accepts object payloads only (max `128KB`).
+
 ### 11) Pilot Ops Surfaces (R2.8)
 - `GET /health` (liveness, unauthenticated)
 - `GET /health/ready` (readiness with DB + Redis + worker heartbeat checks, unauthenticated)
@@ -209,6 +221,15 @@ Worker supervision contract:
 - Personal productivity:
   - `GET|PUT /mes/preferences` for saved filters and dashboard layout persistence
   - `GET /mes/my-work` aggregator (`exceptions`, `retrainingDueSoon`, `assignedOperations`, `pendingHandovers`)
+
+Preference payload constraints:
+- `PUT /mes/preferences` accepts object payloads only (max `32KB`).
+- Known namespaces enforce strict schemas:
+  - `mes.exception.saved_filters`
+  - `mes.dashboard.layout`
+
+Planner template constraints:
+- `POST|PATCH /mes/planner/templates` restricts `scheduleDefaults` to known scheduling keys (`machineId`, `scheduledStartAt`, `plannedDurationMinutes`, `dueAt`, `priority`, `schedulerNote`).
 
 ## Error Families
 - `401 UNAUTHORIZED`

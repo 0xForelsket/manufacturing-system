@@ -4,6 +4,7 @@ import { prisma } from "../lib/prisma.js";
 import { requirePermission } from "../middleware/rbac.js";
 import { assertLineScope } from "../auth/permissions.js";
 import { AppError } from "../lib/errors.js";
+import { decodeCursorToken, encodeCursorToken } from "../lib/cursor.js";
 
 const querySchema = z.object({
   entityType: z.string().min(1),
@@ -11,7 +12,13 @@ const querySchema = z.object({
   action: z.string().optional(),
   from: z.string().datetime().optional(),
   to: z.string().datetime().optional(),
+  cursor: z.string().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(500).default(50)
+});
+
+const auditCursorSchema = z.object({
+  occurredAt: z.string().datetime(),
+  id: z.string().min(1)
 });
 
 export const auditRouter = Router();
@@ -279,21 +286,65 @@ auditRouter.get("/audit-events", requirePermission("audit:read"), async (req, re
     const line = await resolveLineForEntity(query.entityType, query.entityId);
     assertLineScope(req, line);
 
+    const cursor = query.cursor
+      ? decodeCursorToken(query.cursor, auditCursorSchema)
+      : null;
+
+    const take = query.limit + 1;
+    const cursorOccurredAt = cursor ? new Date(cursor.occurredAt) : null;
+
     const items = await prisma.auditEvent.findMany({
       where: {
-        entityType: query.entityType,
-        entityId: query.entityId,
-        action: query.action,
-        occurredAt: {
-          gte: query.from ? new Date(query.from) : undefined,
-          lte: query.to ? new Date(query.to) : undefined
-        }
+        AND: [
+          {
+            entityType: query.entityType,
+            entityId: query.entityId,
+            action: query.action,
+            occurredAt: {
+              gte: query.from ? new Date(query.from) : undefined,
+              lte: query.to ? new Date(query.to) : undefined
+            }
+          },
+          cursor
+            ? {
+              OR: [
+                {
+                  occurredAt: {
+                    lt: cursorOccurredAt ?? undefined
+                  }
+                },
+                {
+                  occurredAt: cursorOccurredAt ?? undefined,
+                  id: {
+                    lt: cursor.id
+                  }
+                }
+              ]
+            }
+            : {}
+        ]
       },
-      orderBy: { occurredAt: "desc" },
-      take: query.limit
+      orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+      take
     });
 
-    res.json({ items });
+    const hasMore = items.length > query.limit;
+    const sliced = hasMore ? items.slice(0, query.limit) : items;
+    const last = sliced[sliced.length - 1];
+    const nextCursor = hasMore && last
+      ? encodeCursorToken({
+        occurredAt: last.occurredAt.toISOString(),
+        id: last.id
+      })
+      : null;
+
+    res.json({
+      items: sliced,
+      page: {
+        hasMore,
+        nextCursor
+      }
+    });
   } catch (error) {
     next(error);
   }

@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactElement } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { Link } from "react-router-dom";
 import {
@@ -279,7 +279,7 @@ export function MesPage(): ReactElement {
     }
   });
 
-  const exceptionsQuery = useQuery({
+  const exceptionsQuery = useInfiniteQuery({
     queryKey: [
       "mes-exceptions",
       selectedLine,
@@ -290,7 +290,8 @@ export function MesPage(): ReactElement {
       exceptionFilterSort
     ],
     enabled: selectedLine.length > 0,
-    queryFn: () => {
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => {
       const params = new URLSearchParams({
         line: selectedLine,
         limit: "50",
@@ -306,8 +307,14 @@ export function MesPage(): ReactElement {
       if (exceptionFilterSearch.trim()) {
         params.set("search", exceptionFilterSearch.trim());
       }
+
+      if (pageParam) {
+        params.set("cursor", pageParam);
+      }
+
       return apiFetch<MesExceptionListResponse>(`/mes/exceptions?${params.toString()}`);
-    }
+    },
+    getNextPageParam: (lastPage) => lastPage.page.nextCursor ?? undefined
   });
 
   const exceptionFilterPreferenceQuery = useQuery({
@@ -776,7 +783,9 @@ export function MesPage(): ReactElement {
 
   const snapshot = snapshotQuery.data;
   const dispatchBoard = dispatchQuery.data;
-  const exceptionItems = exceptionsQuery.data?.items ?? [];
+  const exceptionItems = exceptionsQuery.data
+    ? exceptionsQuery.data.pages.flatMap((page) => page.items)
+    : [];
   const myWork = myWorkQuery.data;
   const activeSelectedExceptionIds = selectedExceptionIds.filter((id) =>
     exceptionItems.some((item) => item.exceptionId === id)
@@ -1899,6 +1908,19 @@ export function MesPage(): ReactElement {
                   </div>
                 );
               })}
+
+              {exceptionsQuery.hasNextPage ? (
+                <div className="flex justify-center pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void exceptionsQuery.fetchNextPage()}
+                    disabled={exceptionsQuery.isFetchingNextPage}
+                  >
+                    {exceptionsQuery.isFetchingNextPage ? "Loading..." : "Load More Exceptions"}
+                  </Button>
+                </div>
+              ) : null}
             </div>
           ) : (
             <div className="rounded-lg border border-dashed border-zinc-300 px-4 py-8 text-center text-sm text-zinc-500">

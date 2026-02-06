@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactElement } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import Papa from "papaparse";
 import { useSearchParams } from "react-router-dom";
@@ -85,10 +85,11 @@ export function AuditPage(): ReactElement {
   const [filters, setFilters] = useState<AuditFilters>(() => getInitialFilters(searchParams));
   const [submittedFilters, setSubmittedFilters] = useState<AuditFilters>(() => getInitialFilters(searchParams));
 
-  const auditQuery = useQuery({
+  const auditQuery = useInfiniteQuery({
     queryKey: ["audit-events", submittedFilters],
     enabled: submittedFilters.entityId.length > 0,
-    queryFn: () => {
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => {
       const params = new URLSearchParams();
       params.set("entityType", submittedFilters.entityType);
       params.set("entityId", submittedFilters.entityId);
@@ -109,9 +110,21 @@ export function AuditPage(): ReactElement {
         params.set("to", toIso);
       }
 
+      if (pageParam) {
+        params.set("cursor", pageParam);
+      }
+
       return apiFetch<AuditEventsResponse>(`/audit-events?${params.toString()}`);
-    }
+    },
+    getNextPageParam: (lastPage) => lastPage.page.nextCursor ?? undefined
   });
+
+  const auditItems = useMemo(() => {
+    if (!auditQuery.data) {
+      return [];
+    }
+    return auditQuery.data.pages.flatMap((page) => page.items);
+  }, [auditQuery.data]);
 
   const errorMessage = useMemo(() => {
     if (!auditQuery.error) {
@@ -149,11 +162,11 @@ export function AuditPage(): ReactElement {
   }
 
   function exportCsv(): void {
-    if (!auditQuery.data?.items.length) {
+    if (!auditItems.length) {
       return;
     }
 
-    const rows = auditQuery.data.items.map((item) => ({
+    const rows = auditItems.map((item) => ({
       id: item.id,
       entityType: item.entityType,
       entityId: item.entityId,
@@ -297,7 +310,7 @@ export function AuditPage(): ReactElement {
         </div>
       ) : null}
 
-      {auditQuery.isFetching ? (
+      {auditQuery.isFetching && !auditQuery.data ? (
         <Card>
           <CardContent className="space-y-3 py-6">
             <Skeleton className="h-5 w-40" />
@@ -318,15 +331,15 @@ export function AuditPage(): ReactElement {
           <CardHeader className="flex flex-row items-center justify-between gap-3">
             <div>
               <CardTitle>Results</CardTitle>
-              <CardDescription>{auditQuery.data.items.length} event{auditQuery.data.items.length === 1 ? "" : "s"} found</CardDescription>
+              <CardDescription>{auditItems.length} event{auditItems.length === 1 ? "" : "s"} found</CardDescription>
             </div>
-            <Button variant="outline" className="gap-2" onClick={exportCsv} disabled={auditQuery.data.items.length === 0}>
+            <Button variant="outline" className="gap-2" onClick={exportCsv} disabled={auditItems.length === 0}>
               <Download className="h-4 w-4" />
               Export CSV
             </Button>
           </CardHeader>
           <CardContent>
-            {auditQuery.data.items.length === 0 ? (
+            {auditItems.length === 0 ? (
               <div className="rounded-lg border border-dashed border-zinc-300 px-4 py-8 text-center text-sm text-zinc-500">
                 No events matched this filter. Try adjusting the date range or action.
               </div>
@@ -343,7 +356,7 @@ export function AuditPage(): ReactElement {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {auditQuery.data.items.map((item: AuditEventItem) => (
+                    {auditItems.map((item: AuditEventItem) => (
                       <TableRow key={item.id}>
                         <TableCell className="whitespace-nowrap text-xs text-zinc-600">
                           {dayjs(item.occurredAt).format("MMM D, YYYY h:mm A")}
@@ -366,6 +379,19 @@ export function AuditPage(): ReactElement {
                 </Table>
               </div>
             )}
+
+            {auditQuery.hasNextPage ? (
+              <div className="mt-4 flex justify-center">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void auditQuery.fetchNextPage()}
+                  disabled={auditQuery.isFetchingNextPage}
+                >
+                  {auditQuery.isFetchingNextPage ? "Loading..." : "Load More"}
+                </Button>
+              </div>
+            ) : null}
           </CardContent>
         </Card>
       ) : null}

@@ -4,7 +4,7 @@ import { authRouter } from "./routes/auth.js";
 import { workInstructionRouter } from "./routes/work-instructions.js";
 import { auditRouter } from "./routes/audit.js";
 import { skillsRouter } from "./routes/skills.js";
-import { mesRouter } from "./routes/mes.js";
+import { mesRouter } from "./routes/mes/index.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { authenticate } from "./middleware/auth.js";
 import { requestLoggingMiddleware } from "./middleware/request-logging.js";

@@ -4,6 +4,8 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { sha256 } from "../lib/hash.js";
+import { boundedJsonObjectSchema } from "../lib/json-schema.js";
+import { addDays, addMinutes } from "../lib/datetime.js";
 import { createAuditEvent } from "../services/audit-service.js";
 import { requirePermission } from "../middleware/rbac.js";
 import { assertLineScope, requireAuthContext } from "../auth/permissions.js";
@@ -34,7 +36,7 @@ const signatureBodySchema = z.object({
 });
 
 const publishBodySchema = z.object({
-  content: z.unknown(),
+  content: boundedJsonObjectSchema({ fieldName: "content", maxBytes: 262_144 }),
   assignRetraining: z.boolean().default(true),
   dueInDays: z.coerce.number().int().min(1).max(365).default(14),
   changeSummary: z.string().max(2_000).optional()
@@ -67,14 +69,6 @@ function normalizeMeaning(input: string): SignatureMeaning {
     throw new AppError(400, "INVALID_SIGNATURE_MEANING", `Unsupported signature meaning: ${input}`);
   }
   return mapped;
-}
-
-function addMinutes(base: Date, minutes: number): Date {
-  return new Date(base.getTime() + minutes * 60 * 1000);
-}
-
-function addDays(base: Date, days: number): Date {
-  return new Date(base.getTime() + days * 24 * 60 * 60 * 1000);
 }
 
 type InstructionDiffChangeType = "added" | "removed" | "changed";

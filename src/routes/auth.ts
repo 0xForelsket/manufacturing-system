@@ -9,6 +9,7 @@ import { requireAuthContext } from "../auth/permissions.js";
 import { hashSecret, needsSecretRehash, verifySecret } from "../auth/secret.js";
 import { env } from "../config.js";
 import { loginRateLimit } from "../middleware/rate-limit-policies.js";
+import { addMinutes } from "../lib/datetime.js";
 
 const loginBodySchema = z.object({
   email: z.string().email(),
@@ -30,10 +31,6 @@ function getRequestMetadata(req: Request): { ipAddress?: string; userAgent?: str
     ipAddress: req.ip ?? "unknown",
     userAgent: req.get("user-agent") ?? undefined
   };
-}
-
-function addMinutes(base: Date, minutes: number): Date {
-  return new Date(base.getTime() + minutes * 60 * 1000);
 }
 
 function isLocked(lockedUntil: Date | null): boolean {
