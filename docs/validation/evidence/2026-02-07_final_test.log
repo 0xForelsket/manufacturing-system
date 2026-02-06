@@ -1,0 +1,46 @@
+$ vitest run
+
+ RUN  v3.2.4 /home/sdhui/projects/manufacturing-system
+
+ ✓ tests/post-r25-mes-full.test.ts (11 tests) 40312ms
+   ✓ R2.5 full MES scope > handles execution lifecycle, dispatch board, and signature checkpoint completion  5040ms
+   ✓ R2.5 full MES scope > allows planner to create and schedule work orders but blocks execution actions  3778ms
+   ✓ R2.5 full MES scope > supports advanced scheduling metadata and conflict visibility on dispatch board  3503ms
+   ✓ R2.5 full MES scope > blocks planning against maintenance windows and PM lockouts  3669ms
+   ✓ R2.5 full MES scope > supports exception create, acknowledge, resolve, and role guardrails  3512ms
+   ✓ R2.5 full MES scope > supports planner grid scheduling operations and setup-loss tracking for changeovers  3545ms
+   ✓ R2.5 full MES scope > handles downtime, oee summary, quality checks, and nonconformance resolution  3622ms
+   ✓ R2.5 full MES scope > handles material traceability and genealogy lookups  3622ms
+   ✓ R2.5 full MES scope > applies escalation policy settings and exposes escalation APIs  3358ms
+   ✓ R2.5 full MES scope > supports handover draft flow and auto carries unresolved exceptions on signoff  3450ms
+   ✓ R2.5 full MES scope > handles integration queueing, reconciliation, and retry workflows  3206ms
+ ✓ tests/thin-slice.test.ts (7 tests) 23638ms
+   ✓ Standalone MES + Training foundations > issues tokens via login endpoint  3660ms
+   ✓ Standalone MES + Training foundations > locks account after repeated failed login attempts  4813ms
+   ✓ Standalone MES + Training foundations > rate limits repeated login attempts  2891ms
+   ✓ Standalone MES + Training foundations > rejects requests with missing auth header  2904ms
+   ✓ Standalone MES + Training foundations > returns work instruction details and records signatures  3325ms
+   ✓ Standalone MES + Training foundations > enforces line scope for training instruction list  3102ms
+   ✓ Standalone MES + Training foundations > rotates refresh tokens and revokes session on logout  2933ms
+ ✓ tests/post-r1-skills.test.ts (3 tests) 9898ms
+   ✓ Post-R1 skills matrix core > creates and lists line-scoped skills  3550ms
+   ✓ Post-R1 skills matrix core > assigns skills and lets operators progress only their own assignments  2990ms
+   ✓ Post-R1 skills matrix core > returns scoped matrix views for supervisors and operators  3352ms
+ ✓ tests/post-r1-retraining.test.ts (3 tests) 9890ms
+   ✓ R2 retraining from instruction republish > blocks operator from republish endpoint  3870ms
+   ✓ R2 retraining from instruction republish > republishes instruction and creates retraining assignments  3024ms
+   ✓ R2 retraining from instruction republish > creates new retraining assignments per published revision  2992ms
+ ✓ tests/post-r1-mes-kpi.test.ts (2 tests) 5946ms
+   ✓ R2 MES KPI feed adapter > returns a line-scoped KPI snapshot with stable contract fields  3355ms
+   ✓ R2 MES KPI feed adapter > validates machine-line scope and supports machine-specific KPI query  2575ms
+ ✓ tests/mes-exception-escalation-worker.test.ts (2 tests) 3914ms
+   ✓ MES exception escalation engine > escalates overdue exceptions and respects interval/level caps  2158ms
+   ✓ MES exception escalation engine > does not escalate resolved exceptions  1752ms
+ ✓ tests/mes-kpi-adapter.test.ts (2 tests) 35ms
+ ↓ tests/redis-rate-limit.integration.test.ts (1 test | 1 skipped)
+
+ Test Files  7 passed | 1 skipped (8)
+      Tests  30 passed | 1 skipped (31)
+   Start at  03:32:06
+   Duration  99.85s (transform 512ms, setup 0ms, collect 3.62s, tests 93.63s, environment 2ms, prepare 941ms)
+

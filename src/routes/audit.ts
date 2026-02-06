@@ -140,6 +140,58 @@ async function resolveLineForEntity(entityType: string, entityId: string): Promi
     return mesException.line;
   }
 
+  if (entityType === "exception_escalation_policy") {
+    const policy = await prisma.exceptionEscalationPolicy.findUnique({
+      where: { id: entityId },
+      select: { line: true }
+    });
+
+    if (!policy) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `Exception escalation policy ${entityId} not found`);
+    }
+
+    return policy.line;
+  }
+
+  if (entityType === "exception_escalation_event") {
+    const event = await prisma.exceptionEscalationEvent.findUnique({
+      where: { id: entityId },
+      select: { line: true }
+    });
+
+    if (!event) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `Exception escalation event ${entityId} not found`);
+    }
+
+    return event.line;
+  }
+
+  if (entityType === "shift_handover") {
+    const handover = await prisma.shiftHandover.findUnique({
+      where: { id: entityId },
+      select: { line: true }
+    });
+
+    if (!handover) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `Shift handover ${entityId} not found`);
+    }
+
+    return handover.line;
+  }
+
+  if (entityType === "shift_handover_entry") {
+    const entry = await prisma.shiftHandoverEntry.findUnique({
+      where: { id: entityId },
+      select: { line: true }
+    });
+
+    if (!entry) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `Shift handover entry ${entityId} not found`);
+    }
+
+    return entry.line;
+  }
+
   if (entityType === "changeover_standard") {
     const standard = await prisma.changeoverStandard.findUnique({
       where: { id: entityId },

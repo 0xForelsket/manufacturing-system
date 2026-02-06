@@ -1,7 +1,17 @@
 import { useMemo, useState, type ReactElement } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import { CalendarRange, Clock3, GripVertical, RefreshCw, ShieldBan, TriangleAlert, Wrench } from "lucide-react";
+import {
+  BellRing,
+  CalendarRange,
+  Clock3,
+  GripVertical,
+  NotebookPen,
+  RefreshCw,
+  ShieldBan,
+  TriangleAlert,
+  Wrench
+} from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "@/app/auth-context";
@@ -28,13 +38,21 @@ import type {
   MesChangeoverStandardCreateResponse,
   MesChangeoverStandardListResponse,
   MesChangeoverStandardUpdateResponse,
+  MesCurrentShiftHandoverResponse,
   MesDispatchBoardResponse,
+  MesExceptionEscalationListResponse,
+  MesExceptionEscalationPolicyResponse,
   MesMaintenanceWindowCreateResponse,
   MesMaintenanceWindowListResponse,
   MesMaintenanceWindowUpdateResponse,
   MesPmTaskCreateResponse,
   MesPmTaskListResponse,
-  MesPmTaskUpdateResponse
+  MesPmTaskUpdateResponse,
+  MesShiftHandoverCreateResponse,
+  MesShiftHandoverDetailResponse,
+  MesShiftHandoverEntryCreateResponse,
+  MesShiftHandoverListResponse,
+  MesShiftHandoverSignoffResponse
 } from "@/lib/api-types";
 import { hasSessionPermission } from "@/lib/permissions";
 
@@ -98,6 +116,42 @@ function pmStatusBadgeClass(status: string): string {
   return "border-zinc-300 bg-zinc-100 text-zinc-700";
 }
 
+function escalationReasonLabel(reason: string): string {
+  if (reason === "acknowledgement_overdue") {
+    return "Ack overdue";
+  }
+  if (reason === "resolution_overdue") {
+    return "Resolution overdue";
+  }
+  return reason;
+}
+
+const DEFAULT_ESCALATION_ROLES = ["supervisor", "department_manager", "plant_admin"] as const;
+
+type EscalationPolicyFormState = {
+  acknowledgeWithinMinutes: string;
+  resolveWithinMinutes: string;
+  escalationIntervalMinutes: string;
+  escalationRoles: string;
+  active: "true" | "false";
+};
+
+function buildEscalationPolicyFormState(
+  policy: MesExceptionEscalationPolicyResponse | null | undefined
+): EscalationPolicyFormState {
+  const roles = policy?.escalationRoles?.length
+    ? policy.escalationRoles
+    : Array.from(DEFAULT_ESCALATION_ROLES);
+
+  return {
+    acknowledgeWithinMinutes: String(policy?.acknowledgeWithinMinutes ?? 30),
+    resolveWithinMinutes: String(policy?.resolveWithinMinutes ?? 240),
+    escalationIntervalMinutes: String(policy?.escalationIntervalMinutes ?? 30),
+    escalationRoles: roles.join("\n"),
+    active: policy?.active === false ? "false" : "true"
+  };
+}
+
 export function MesPlannerPage(): ReactElement {
   const { apiFetch, session } = useAuth();
   const queryClient = useQueryClient();
@@ -144,6 +198,27 @@ export function MesPlannerPage(): ReactElement {
   const [pmDueAt, setPmDueAt] = useState("");
   const [pmLockPlanning, setPmLockPlanning] = useState("true");
   const [pmResolutionDrafts, setPmResolutionDrafts] = useState<Record<string, string>>({});
+
+  const [policyForm, setPolicyForm] = useState<EscalationPolicyFormState>(() =>
+    buildEscalationPolicyFormState(undefined)
+  );
+  const [policyFormDirty, setPolicyFormDirty] = useState(false);
+
+  const [handoverShiftCode, setHandoverShiftCode] = useState<"A" | "B" | "C">("A");
+  const [handoverStartedAt, setHandoverStartedAt] = useState(() =>
+    dayjs().startOf("hour").format("YYYY-MM-DDTHH:mm")
+  );
+  const [handoverEndedAt, setHandoverEndedAt] = useState(() =>
+    dayjs().startOf("hour").add(8, "hour").format("YYYY-MM-DDTHH:mm")
+  );
+  const [handoverSummary, setHandoverSummary] = useState("");
+  const [selectedHandoverId, setSelectedHandoverId] = useState("");
+  const [handoverEntryCategory, setHandoverEntryCategory] = useState("operations");
+  const [handoverEntryPriority, setHandoverEntryPriority] = useState("medium");
+  const [handoverEntryTitle, setHandoverEntryTitle] = useState("");
+  const [handoverEntryDetails, setHandoverEntryDetails] = useState("");
+  const [handoverEntryExceptionId, setHandoverEntryExceptionId] = useState("");
+  const [handoverSignoffSummary, setHandoverSignoffSummary] = useState("");
 
   const dispatchQuery = useQuery({
     queryKey: ["mes-planner-dispatch", selectedLine],
@@ -206,6 +281,73 @@ export function MesPlannerPage(): ReactElement {
         }).toString()}`
       )
   });
+
+  const escalationPolicyQuery = useQuery({
+    queryKey: ["mes-exception-escalation-policy", selectedLine],
+    enabled: selectedLine.length > 0,
+    queryFn: () =>
+      apiFetch<MesExceptionEscalationPolicyResponse>(
+        `/mes/exception-escalation-policy?${new URLSearchParams({ line: selectedLine }).toString()}`
+      )
+  });
+
+  const escalationEventsQuery = useQuery({
+    queryKey: ["mes-exception-escalations", selectedLine],
+    enabled: selectedLine.length > 0,
+    queryFn: () =>
+      apiFetch<MesExceptionEscalationListResponse>(
+        `/mes/exceptions/escalations?${new URLSearchParams({
+          line: selectedLine,
+          limit: "50"
+        }).toString()}`
+      )
+  });
+
+  const handoversQuery = useQuery({
+    queryKey: ["mes-handovers", selectedLine],
+    enabled: selectedLine.length > 0,
+    queryFn: () =>
+      apiFetch<MesShiftHandoverListResponse>(
+        `/mes/handovers?${new URLSearchParams({
+          line: selectedLine,
+          limit: "50"
+        }).toString()}`
+      )
+  });
+
+  const currentHandoverQuery = useQuery({
+    queryKey: ["mes-handovers-current", selectedLine],
+    enabled: selectedLine.length > 0,
+    queryFn: () =>
+      apiFetch<MesCurrentShiftHandoverResponse>(
+        `/mes/handovers/current?${new URLSearchParams({
+          line: selectedLine
+        }).toString()}`
+      )
+  });
+
+  const autoSelectedHandoverId =
+    currentHandoverQuery.data?.handover?.handoverId ?? handoversQuery.data?.items[0]?.handoverId ?? "";
+  const activeSelectedHandoverId = selectedHandoverId || autoSelectedHandoverId;
+
+  const selectedHandoverQuery = useQuery({
+    queryKey: ["mes-handover-detail", activeSelectedHandoverId],
+    enabled: activeSelectedHandoverId.length > 0,
+    queryFn: () => apiFetch<MesShiftHandoverDetailResponse>(`/mes/handovers/${activeSelectedHandoverId}`)
+  });
+
+  const effectivePolicyForm = useMemo(
+    () => (policyFormDirty ? policyForm : buildEscalationPolicyFormState(escalationPolicyQuery.data)),
+    [escalationPolicyQuery.data, policyForm, policyFormDirty]
+  );
+
+  function patchPolicyForm(patch: Partial<EscalationPolicyFormState>): void {
+    setPolicyForm((current) => ({
+      ...(policyFormDirty ? current : effectivePolicyForm),
+      ...patch
+    }));
+    setPolicyFormDirty(true);
+  }
 
   const scheduleMutation = useMutation({
     mutationFn: (payload: {
@@ -496,6 +638,157 @@ export function MesPlannerPage(): ReactElement {
     }
   });
 
+  const upsertEscalationPolicyMutation = useMutation({
+    mutationFn: () => {
+      const acknowledgeWithinMinutes = Math.max(
+        1,
+        Number.parseInt(effectivePolicyForm.acknowledgeWithinMinutes, 10) || 30
+      );
+      const resolveWithinMinutes = Math.max(
+        1,
+        Number.parseInt(effectivePolicyForm.resolveWithinMinutes, 10) || 240
+      );
+      const escalationIntervalMinutes = Math.max(
+        1,
+        Number.parseInt(effectivePolicyForm.escalationIntervalMinutes, 10) || 30
+      );
+      const escalationRoles = effectivePolicyForm.escalationRoles
+        .split("\n")
+        .map((role) => role.trim().toLowerCase())
+        .filter((role) => role.length > 0);
+
+      return apiFetch<MesExceptionEscalationPolicyResponse>("/mes/exception-escalation-policy", {
+        method: "PUT",
+        body: {
+          line: selectedLine,
+          acknowledgeWithinMinutes,
+          resolveWithinMinutes,
+          escalationIntervalMinutes,
+          escalationRoles,
+          active: effectivePolicyForm.active === "true"
+        }
+      });
+    },
+    onSuccess: (savedPolicy) => {
+      setPolicyForm(buildEscalationPolicyFormState(savedPolicy));
+      setPolicyFormDirty(false);
+      toast.success("Escalation policy saved");
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["mes-exception-escalation-policy", selectedLine] }),
+        queryClient.invalidateQueries({ queryKey: ["mes-exception-escalations", selectedLine] }),
+        queryClient.invalidateQueries({ queryKey: ["mes-exceptions", selectedLine] }),
+        queryClient.invalidateQueries({ queryKey: ["mes-tablet-exceptions", selectedLine] })
+      ]);
+    },
+    onError: (error) => {
+      if (isApiRequestError(error)) {
+        toast.error("Could not save escalation policy", { description: error.message });
+        return;
+      }
+      toast.error("Could not save escalation policy", { description: "Unexpected policy update error." });
+    }
+  });
+
+  const createHandoverMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<MesShiftHandoverCreateResponse>("/mes/handovers", {
+        method: "POST",
+        body: {
+          line: selectedLine,
+          shiftCode: handoverShiftCode,
+          startedAt: new Date(handoverStartedAt).toISOString(),
+          endedAt: new Date(handoverEndedAt).toISOString(),
+          summary: handoverSummary.trim() || undefined
+        }
+      }),
+    onSuccess: (created) => {
+      toast.success("Shift handover created", {
+        description: `${created.shiftCode} shift draft is ready for entries.`
+      });
+      setHandoverSummary("");
+      setSelectedHandoverId(created.handoverId);
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["mes-handovers", selectedLine] }),
+        queryClient.invalidateQueries({ queryKey: ["mes-handovers-current", selectedLine] })
+      ]);
+    },
+    onError: (error) => {
+      if (isApiRequestError(error)) {
+        toast.error("Could not create handover", { description: error.message });
+        return;
+      }
+      toast.error("Could not create handover", { description: "Unexpected handover creation error." });
+    }
+  });
+
+  const createHandoverEntryMutation = useMutation({
+    mutationFn: () => {
+      if (!activeSelectedHandoverId) {
+        throw new Error("No handover selected");
+      }
+
+      return apiFetch<MesShiftHandoverEntryCreateResponse>(`/mes/handovers/${activeSelectedHandoverId}/entries`, {
+        method: "POST",
+        body: {
+          category: handoverEntryCategory.trim(),
+          priority: handoverEntryPriority,
+          title: handoverEntryTitle.trim(),
+          details: handoverEntryDetails.trim() || undefined,
+          exceptionId: handoverEntryExceptionId.trim() || undefined
+        }
+      });
+    },
+    onSuccess: () => {
+      toast.success("Handover entry added");
+      setHandoverEntryTitle("");
+      setHandoverEntryDetails("");
+      setHandoverEntryExceptionId("");
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["mes-handover-detail", activeSelectedHandoverId] }),
+        queryClient.invalidateQueries({ queryKey: ["mes-handovers", selectedLine] }),
+        queryClient.invalidateQueries({ queryKey: ["mes-handovers-current", selectedLine] })
+      ]);
+    },
+    onError: (error) => {
+      if (isApiRequestError(error)) {
+        toast.error("Could not add handover entry", { description: error.message });
+        return;
+      }
+      toast.error("Could not add handover entry", { description: "Unexpected handover entry error." });
+    }
+  });
+
+  const signoffHandoverMutation = useMutation({
+    mutationFn: () => {
+      if (!activeSelectedHandoverId) {
+        throw new Error("No handover selected");
+      }
+
+      return apiFetch<MesShiftHandoverSignoffResponse>(`/mes/handovers/${activeSelectedHandoverId}/signoff`, {
+        method: "POST",
+        body: {
+          summary: handoverSignoffSummary.trim() || undefined
+        }
+      });
+    },
+    onSuccess: () => {
+      toast.success("Handover signed off");
+      setHandoverSignoffSummary("");
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["mes-handover-detail", activeSelectedHandoverId] }),
+        queryClient.invalidateQueries({ queryKey: ["mes-handovers", selectedLine] }),
+        queryClient.invalidateQueries({ queryKey: ["mes-handovers-current", selectedLine] })
+      ]);
+    },
+    onError: (error) => {
+      if (isApiRequestError(error)) {
+        toast.error("Could not sign off handover", { description: error.message });
+        return;
+      }
+      toast.error("Could not sign off handover", { description: "Unexpected handover signoff error." });
+    }
+  });
+
   const dispatchItems = useMemo(() => dispatchQuery.data?.items ?? [], [dispatchQuery.data?.items]);
   const standards = useMemo(() => standardsQuery.data?.items ?? [], [standardsQuery.data?.items]);
   const runs = useMemo(() => runsQuery.data?.items ?? [], [runsQuery.data?.items]);
@@ -508,6 +801,13 @@ export function MesPlannerPage(): ReactElement {
     () => pmTasks.filter((task) => task.lockPlanning && (task.status === "open" || task.status === "in_progress")),
     [pmTasks]
   );
+  const escalationEvents = useMemo(
+    () => escalationEventsQuery.data?.items ?? [],
+    [escalationEventsQuery.data?.items]
+  );
+  const handovers = useMemo(() => handoversQuery.data?.items ?? [], [handoversQuery.data?.items]);
+  const currentHandover = currentHandoverQuery.data?.handover ?? null;
+  const selectedHandover = selectedHandoverQuery.data ?? null;
 
   const slotCount = (HORIZON_HOURS * 60) / SLOT_MINUTES;
   const slots = useMemo(
@@ -705,7 +1005,12 @@ export function MesPlannerPage(): ReactElement {
                 standardsQuery.refetch(),
                 runsQuery.refetch(),
                 maintenanceQuery.refetch(),
-                pmTasksQuery.refetch()
+                pmTasksQuery.refetch(),
+                escalationPolicyQuery.refetch(),
+                escalationEventsQuery.refetch(),
+                handoversQuery.refetch(),
+                currentHandoverQuery.refetch(),
+                activeSelectedHandoverId ? selectedHandoverQuery.refetch() : Promise.resolve()
               ]);
             }}
           >
@@ -719,7 +1024,15 @@ export function MesPlannerPage(): ReactElement {
         <CardContent className="grid gap-3 py-4 md:grid-cols-[220px_220px_auto]">
           <div className="space-y-2">
             <Label htmlFor="planner-line">Line</Label>
-            <Select value={selectedLine} onValueChange={setSelectedLineState}>
+            <Select
+              value={selectedLine}
+              onValueChange={(line) => {
+                setSelectedLineState(line);
+                setSelectedHandoverId("");
+                setPolicyForm(buildEscalationPolicyFormState(undefined));
+                setPolicyFormDirty(false);
+              }}
+            >
               <SelectTrigger id="planner-line">
                 <SelectValue />
               </SelectTrigger>
@@ -1147,6 +1460,293 @@ export function MesPlannerPage(): ReactElement {
                   <p className="text-xs text-zinc-500">No PM tasks for this line.</p>
                 ) : null}
               </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <BellRing className="h-4 w-4" />
+                Exception Escalation
+              </CardTitle>
+              <CardDescription>Configure SLA policy and review escalation events for this line.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {canManage ? (
+                <>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <Input
+                      type="number"
+                      min={1}
+                      value={effectivePolicyForm.acknowledgeWithinMinutes}
+                      onChange={(event) =>
+                        patchPolicyForm({ acknowledgeWithinMinutes: event.target.value })
+                      }
+                      placeholder="Ack SLA (min)"
+                    />
+                    <Input
+                      type="number"
+                      min={1}
+                      value={effectivePolicyForm.resolveWithinMinutes}
+                      onChange={(event) => patchPolicyForm({ resolveWithinMinutes: event.target.value })}
+                      placeholder="Resolve SLA (min)"
+                    />
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <Input
+                      type="number"
+                      min={1}
+                      value={effectivePolicyForm.escalationIntervalMinutes}
+                      onChange={(event) =>
+                        patchPolicyForm({ escalationIntervalMinutes: event.target.value })
+                      }
+                      placeholder="Escalation interval (min)"
+                    />
+                    <Select
+                      value={effectivePolicyForm.active}
+                      onValueChange={(value) => patchPolicyForm({ active: value as "true" | "false" })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="true">Policy active</SelectItem>
+                        <SelectItem value="false">Policy disabled</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <Textarea
+                    rows={3}
+                    value={effectivePolicyForm.escalationRoles}
+                    onChange={(event) => patchPolicyForm({ escalationRoles: event.target.value })}
+                    placeholder="Escalation roles (one per line)"
+                  />
+                  <Button
+                    type="button"
+                    className="w-full"
+                    disabled={upsertEscalationPolicyMutation.isPending || !effectivePolicyForm.escalationRoles.trim()}
+                    onClick={() => void upsertEscalationPolicyMutation.mutateAsync()}
+                  >
+                    Save Escalation Policy
+                  </Button>
+                </>
+              ) : (
+                <Alert>
+                  <AlertTitle>Read-only escalation policy</AlertTitle>
+                  <AlertDescription>Only `mes:manage` users can update policy settings.</AlertDescription>
+                </Alert>
+              )}
+
+              <div className="rounded border border-zinc-200 bg-zinc-50 p-2 text-xs text-zinc-700">
+                <p className="font-medium text-zinc-800">Current Policy Snapshot</p>
+                <p className="mt-1">
+                  Ack {escalationPolicyQuery.data?.acknowledgeWithinMinutes ?? 30}m · Resolve{" "}
+                  {escalationPolicyQuery.data?.resolveWithinMinutes ?? 240}m · Interval{" "}
+                  {escalationPolicyQuery.data?.escalationIntervalMinutes ?? 30}m
+                </p>
+                <p className="mt-1">
+                  Roles: {(escalationPolicyQuery.data?.escalationRoles ?? ["supervisor", "department_manager", "plant_admin"]).join(" -> ")}
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-zinc-700">Recent Escalations</p>
+                {escalationEventsQuery.isFetching ? <Skeleton className="h-16 w-full" /> : null}
+                {escalationEvents.slice(0, 6).map((event) => (
+                  <div key={event.eventId} className="rounded border border-zinc-200 bg-zinc-50 p-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-medium text-zinc-800">{event.exception.title}</p>
+                      <Badge variant="outline" className="border-violet-300 bg-violet-50 text-violet-700">
+                        L{event.escalationLevel}{" -> "}{event.escalatedToRole}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-zinc-600">
+                      {escalationReasonLabel(event.reason)} · {dayjs(event.createdAt).format("MMM D, h:mm A")}
+                    </p>
+                  </div>
+                ))}
+                {escalationEvents.length === 0 && !escalationEventsQuery.isFetching ? (
+                  <p className="text-xs text-zinc-500">No escalation events yet for this line.</p>
+                ) : null}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <NotebookPen className="h-4 w-4" />
+                Shift Handover Logbook
+              </CardTitle>
+              <CardDescription>Capture shift notes with unresolved-exception carry-forward on sign-off.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {canPlan ? (
+                <>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <Select value={handoverShiftCode} onValueChange={(value) => setHandoverShiftCode(value as "A" | "B" | "C")}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="A">Shift A</SelectItem>
+                        <SelectItem value="B">Shift B</SelectItem>
+                        <SelectItem value="C">Shift C</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      type="datetime-local"
+                      value={handoverStartedAt}
+                      onChange={(event) => setHandoverStartedAt(event.target.value)}
+                    />
+                    <Input
+                      type="datetime-local"
+                      value={handoverEndedAt}
+                      onChange={(event) => setHandoverEndedAt(event.target.value)}
+                    />
+                  </div>
+                  <Textarea
+                    rows={2}
+                    value={handoverSummary}
+                    onChange={(event) => setHandoverSummary(event.target.value)}
+                    placeholder="Initial handover summary (optional)"
+                  />
+                  <Button
+                    type="button"
+                    className="w-full"
+                    disabled={createHandoverMutation.isPending || !handoverStartedAt || !handoverEndedAt}
+                    onClick={() => void createHandoverMutation.mutateAsync()}
+                  >
+                    Create Shift Handover Draft
+                  </Button>
+                </>
+              ) : (
+                <Alert>
+                  <AlertTitle>Read-only handover view</AlertTitle>
+                  <AlertDescription>`mes:plan` is required to create handovers and entries.</AlertDescription>
+                </Alert>
+              )}
+
+              <div className="rounded border border-zinc-200 bg-zinc-50 p-2 text-xs text-zinc-700">
+                <p className="font-medium text-zinc-800">Current Shift</p>
+                <p className="mt-1">
+                  {currentHandover
+                    ? `${currentHandover.shiftCode} · ${currentHandover.status} · ${currentHandover.entryCount} entries`
+                    : "No active shift handover window"}
+                </p>
+              </div>
+
+              <Select
+                value={activeSelectedHandoverId || "__none"}
+                onValueChange={(value) => setSelectedHandoverId(value === "__none" ? "" : value)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select handover" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none">No handover selected</SelectItem>
+                  {handovers.map((handover) => (
+                    <SelectItem key={handover.handoverId} value={handover.handoverId}>
+                      {handover.shiftCode} · {handover.status} · {dayjs(handover.startedAt).format("MMM D HH:mm")}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              {selectedHandover ? (
+                <div className="space-y-2 rounded border border-zinc-200 bg-zinc-50 p-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-medium text-zinc-800">
+                      Shift {selectedHandover.shiftCode} · {dayjs(selectedHandover.startedAt).format("MMM D HH:mm")} - {dayjs(selectedHandover.endedAt).format("HH:mm")}
+                    </p>
+                    <Badge variant="outline">
+                      {selectedHandover.status}
+                    </Badge>
+                  </div>
+                  {selectedHandover.entries?.length ? (
+                    <div className="space-y-1">
+                      {selectedHandover.entries.slice(0, 6).map((entry) => (
+                        <div key={entry.entryId} className="rounded border border-zinc-200 bg-white p-2">
+                          <p className="font-medium text-zinc-800">{entry.title}</p>
+                          <p className="text-zinc-600">
+                            {entry.category} · {entry.priority}
+                            {entry.exception ? ` · ${entry.exception.status}` : ""}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-zinc-500">No entries captured yet.</p>
+                  )}
+
+                  {canPlan && selectedHandover.status === "draft" ? (
+                    <div className="space-y-2 rounded border border-dashed border-zinc-300 bg-white p-2">
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        <Input
+                          value={handoverEntryCategory}
+                          onChange={(event) => setHandoverEntryCategory(event.target.value)}
+                          placeholder="Category"
+                        />
+                        <Select value={handoverEntryPriority} onValueChange={setHandoverEntryPriority}>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="low">Low</SelectItem>
+                            <SelectItem value="medium">Medium</SelectItem>
+                            <SelectItem value="high">High</SelectItem>
+                            <SelectItem value="critical">Critical</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <Input
+                          value={handoverEntryExceptionId}
+                          onChange={(event) => setHandoverEntryExceptionId(event.target.value)}
+                          placeholder="Exception ID (optional)"
+                        />
+                      </div>
+                      <Input
+                        value={handoverEntryTitle}
+                        onChange={(event) => setHandoverEntryTitle(event.target.value)}
+                        placeholder="Entry title"
+                      />
+                      <Textarea
+                        rows={2}
+                        value={handoverEntryDetails}
+                        onChange={(event) => setHandoverEntryDetails(event.target.value)}
+                        placeholder="Entry details (optional)"
+                      />
+                      <Button
+                        type="button"
+                        className="w-full"
+                        disabled={createHandoverEntryMutation.isPending || !handoverEntryTitle.trim()}
+                        onClick={() => void createHandoverEntryMutation.mutateAsync()}
+                      >
+                        Add Handover Entry
+                      </Button>
+                    </div>
+                  ) : null}
+
+                  {canManage && selectedHandover.status === "draft" ? (
+                    <div className="space-y-2 rounded border border-dashed border-zinc-300 bg-white p-2">
+                      <Input
+                        value={handoverSignoffSummary}
+                        onChange={(event) => setHandoverSignoffSummary(event.target.value)}
+                        placeholder="Sign-off summary (optional)"
+                      />
+                      <Button
+                        type="button"
+                        className="w-full"
+                        disabled={signoffHandoverMutation.isPending}
+                        onClick={() => void signoffHandoverMutation.mutateAsync()}
+                      >
+                        Sign Off And Carry Forward Unresolved Exceptions
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="text-xs text-zinc-500">Select a handover to manage entries and sign-off.</p>
+              )}
             </CardContent>
           </Card>
 

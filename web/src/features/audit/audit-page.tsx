@@ -42,6 +42,10 @@ interface AuditFilters {
     | "quality_check"
     | "nonconformance"
     | "mes_exception"
+    | "exception_escalation_policy"
+    | "exception_escalation_event"
+    | "shift_handover"
+    | "shift_handover_entry"
     | "changeover_standard"
     | "changeover_run"
     | "maintenance_window"
@@ -210,6 +214,10 @@ export function AuditPage(): ReactElement {
                   <SelectItem value="quality_check">{entityTypeLabel("quality_check")}</SelectItem>
                   <SelectItem value="nonconformance">{entityTypeLabel("nonconformance")}</SelectItem>
                   <SelectItem value="mes_exception">{entityTypeLabel("mes_exception")}</SelectItem>
+                  <SelectItem value="exception_escalation_policy">{entityTypeLabel("exception_escalation_policy")}</SelectItem>
+                  <SelectItem value="exception_escalation_event">{entityTypeLabel("exception_escalation_event")}</SelectItem>
+                  <SelectItem value="shift_handover">{entityTypeLabel("shift_handover")}</SelectItem>
+                  <SelectItem value="shift_handover_entry">{entityTypeLabel("shift_handover_entry")}</SelectItem>
                   <SelectItem value="changeover_standard">{entityTypeLabel("changeover_standard")}</SelectItem>
                   <SelectItem value="changeover_run">{entityTypeLabel("changeover_run")}</SelectItem>
                   <SelectItem value="maintenance_window">{entityTypeLabel("maintenance_window")}</SelectItem>

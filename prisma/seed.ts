@@ -16,6 +16,10 @@ export async function seedDatabase(): Promise<{
   await prisma.userScope.deleteMany();
   await prisma.auditEvent.deleteMany();
   await prisma.eSignature.deleteMany();
+  await prisma.shiftHandoverEntry.deleteMany();
+  await prisma.shiftHandover.deleteMany();
+  await prisma.exceptionEscalationEvent.deleteMany();
+  await prisma.exceptionEscalationPolicy.deleteMany();
   await prisma.integrationSyncJob.deleteMany();
   await prisma.pmTask.deleteMany();
   await prisma.maintenanceWindow.deleteMany();
@@ -159,6 +163,19 @@ export async function seedDatabase(): Promise<{
     }
   });
 
+  const escalationPolicy = await prisma.exceptionEscalationPolicy.create({
+    data: {
+      line: machine.line,
+      acknowledgeWithinMinutes: 30,
+      resolveWithinMinutes: 240,
+      escalationIntervalMinutes: 30,
+      escalationRoles: ["supervisor", "department_manager", "plant_admin"],
+      active: true,
+      createdByUserId: supervisor.id,
+      updatedByUserId: supervisor.id
+    }
+  });
+
   const workOrder = await prisma.workOrder.create({
     data: {
       line: machine.line,
@@ -213,7 +230,9 @@ export async function seedDatabase(): Promise<{
       severity: "medium",
       title: "Warm-up delay risk",
       description: "Potential startup slip due to extended warm-up cycle.",
-      raisedByUserId: supervisor.id
+      raisedByUserId: supervisor.id,
+      ackDueAt: new Date(Date.now() + escalationPolicy.acknowledgeWithinMinutes * 60 * 1000),
+      resolveDueAt: new Date(Date.now() + escalationPolicy.resolveWithinMinutes * 60 * 1000)
     }
   });
 

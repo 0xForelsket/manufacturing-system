@@ -531,6 +531,10 @@ export interface MesExceptionItem {
   title: string;
   description: string | null;
   status: MesExceptionStatus;
+  ackDueAt: string | null;
+  resolveDueAt: string | null;
+  escalationLevel: number;
+  lastEscalatedAt: string | null;
   acknowledgementNote: string | null;
   resolutionNote: string | null;
   acknowledgedAt: string | null;
@@ -560,6 +564,124 @@ export interface MesExceptionListResponse {
 
 export type MesExceptionCreateResponse = MesExceptionItem;
 export type MesExceptionUpdateResponse = MesExceptionItem;
+
+export interface MesExceptionEscalationPolicy {
+  policyId: string | null;
+  line: string;
+  acknowledgeWithinMinutes: number;
+  resolveWithinMinutes: number;
+  escalationIntervalMinutes: number;
+  escalationRoles: string[];
+  active: boolean;
+  createdAt: string | null;
+  updatedAt: string | null;
+  createdBy: {
+    id: string;
+    displayName: string;
+    email: string;
+  } | null;
+  updatedBy: {
+    id: string;
+    displayName: string;
+    email: string;
+  } | null;
+}
+
+export interface MesExceptionEscalationEventItem {
+  eventId: string;
+  exceptionId: string;
+  line: string;
+  reason: string;
+  escalationLevel: number;
+  escalatedToRole: string;
+  dueAt: string | null;
+  metadata: unknown;
+  createdAt: string;
+  triggeredBy: {
+    id: string;
+    displayName: string;
+    email: string;
+  } | null;
+  exception: {
+    exceptionId: string;
+    status: MesExceptionStatus;
+    title: string;
+    severity: string;
+    line: string;
+  };
+}
+
+export interface MesExceptionEscalationListResponse {
+  items: MesExceptionEscalationEventItem[];
+}
+
+export type MesExceptionEscalationPolicyResponse = MesExceptionEscalationPolicy;
+
+export type MesShiftHandoverStatus = "draft" | "signed_off";
+
+export interface MesShiftHandoverEntryItem {
+  entryId: string;
+  handoverId: string;
+  line: string;
+  category: string;
+  priority: "low" | "medium" | "high" | "critical" | string;
+  title: string;
+  details: string | null;
+  exceptionId: string | null;
+  carriedForward: boolean;
+  resolved: boolean;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: {
+    id: string;
+    displayName: string;
+    email: string;
+  };
+  exception: {
+    exceptionId: string;
+    status: MesExceptionStatus;
+    title: string;
+    severity: string;
+  } | null;
+}
+
+export interface MesShiftHandoverItem {
+  handoverId: string;
+  line: string;
+  shiftCode: "A" | "B" | "C" | string;
+  status: MesShiftHandoverStatus;
+  startedAt: string;
+  endedAt: string;
+  summary: string | null;
+  signedOffAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  entryCount: number;
+  createdBy: {
+    id: string;
+    displayName: string;
+    email: string;
+  };
+  signedOffBy: {
+    id: string;
+    displayName: string;
+    email: string;
+  } | null;
+  entries?: MesShiftHandoverEntryItem[];
+}
+
+export interface MesShiftHandoverListResponse {
+  items: MesShiftHandoverItem[];
+}
+
+export interface MesCurrentShiftHandoverResponse {
+  handover: MesShiftHandoverItem | null;
+}
+
+export type MesShiftHandoverCreateResponse = MesShiftHandoverItem;
+export type MesShiftHandoverDetailResponse = MesShiftHandoverItem;
+export type MesShiftHandoverSignoffResponse = MesShiftHandoverItem;
+export type MesShiftHandoverEntryCreateResponse = MesShiftHandoverEntryItem;
 
 export interface MesChangeoverStandardItem {
   standardId: string;

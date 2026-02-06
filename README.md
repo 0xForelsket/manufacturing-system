@@ -85,6 +85,14 @@ Web base URL: `http://localhost:5173`
 - `GET /api/v1/skills/matrix`
 - `GET /api/v1/mes/kpis`
 - MES execution/planning/quality/traceability/dispatch/integration endpoints under `/api/v1/mes/*`
+- `GET|PUT /api/v1/mes/exception-escalation-policy`
+- `GET /api/v1/mes/exceptions/escalations`
+- `POST /api/v1/mes/handovers`
+- `GET /api/v1/mes/handovers/current`
+- `GET /api/v1/mes/handovers`
+- `GET /api/v1/mes/handovers/:handoverId`
+- `POST /api/v1/mes/handovers/:handoverId/entries`
+- `POST /api/v1/mes/handovers/:handoverId/signoff`
 
 See detailed contracts in:
 - `docs/spec/r1_api_contracts.md`
@@ -98,6 +106,7 @@ See detailed contracts in:
 ```bash
 bun run test
 bun run build
+bun run openapi:lint
 bun run web:lint
 bun run web:build
 bun run test:e2e
@@ -107,6 +116,12 @@ Install Playwright runtime once if needed:
 
 ```bash
 bunx playwright install chromium
+```
+
+Run escalation automation worker (optional runtime process):
+
+```bash
+bun run worker:mes-escalations
 ```
 
 ## Seed Users

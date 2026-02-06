@@ -24,7 +24,25 @@ Regulated flows in this repo:
 - Session auth, RBAC, and scoped permissions
 
 ## Current Evidence Snapshot
-- Hard-fork baseline command logs in `docs/validation/evidence/mes_fork_baseline_*.log`
+- Hard-fork baseline command logs:
+  - `docs/validation/evidence/mes_fork_baseline_build.log`
+  - `docs/validation/evidence/mes_fork_baseline_web_lint.log`
+  - `docs/validation/evidence/mes_fork_baseline_web_build.log`
+  - `docs/validation/evidence/mes_fork_baseline_test_e2e.log`
+- Pilot validation artifacts (2026-02-07):
+  - `docs/validation/evidence/2026-02-07_URS_MES_Training_Pilot.md`
+  - `docs/validation/evidence/2026-02-07_FS_DS_MES_Training_Pilot.md`
+  - `docs/validation/evidence/2026-02-07_RTM_MES_Training_Pilot.csv`
+  - `docs/validation/evidence/2026-02-07_IQ_MES_Training_Pilot.md`
+  - `docs/validation/evidence/2026-02-07_OQ_MES_Training_Pilot.md`
+  - `docs/validation/evidence/2026-02-07_PQ_MES_Training_Pilot.md`
+  - `docs/validation/evidence/2026-02-07_Validation_Summary_MES_Training_Pilot.md`
+  - `docs/validation/evidence/2026-02-07_final_test.log`
+  - `docs/validation/evidence/2026-02-07_final_build.log`
+  - `docs/validation/evidence/2026-02-07_final_openapi_lint.log`
+  - `docs/validation/evidence/2026-02-07_final_web_lint.log`
+  - `docs/validation/evidence/2026-02-07_final_web_build.log`
+  - `docs/validation/evidence/2026-02-07_final_test_e2e.log`
 
 ## Test Evidence Rules
 - Every script records executor, timestamp, expected result, actual result

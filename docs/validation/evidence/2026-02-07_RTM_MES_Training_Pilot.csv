@@ -1,0 +1,9 @@
+RequirementID,SpecID,TestID,TestType,Status,EvidenceRef,Owner
+URS-001,FS-001,TST-001,Integration,Executed-Pass,tests/thin-slice.test.ts::auth+scope+session,Engineering
+URS-002,FS-002,TST-002,Integration,Executed-Pass,tests/post-r1-retraining.test.ts::signature flow,Engineering
+URS-003,FS-003,TST-003,Integration,Executed-Pass,tests/post-r1-retraining.test.ts::publish retraining,Engineering
+URS-004,FS-004,TST-004,Integration,Executed-Pass,tests/post-r25-mes-full.test.ts::escalation policy + SLA fields,Engineering
+URS-005,FS-005,TST-005,Unit/Worker,Executed-Pass,tests/mes-exception-escalation-worker.test.ts,Engineering
+URS-006,FS-006,TST-006,E2E,Executed-Pass,tests/e2e/r28-handover-logbook.spec.ts,Engineering
+URS-004,FS-004,TST-007,E2E,Executed-Pass,tests/e2e/r28-exception-escalation.spec.ts,Engineering
+URS-001,FS-001,TST-008,E2E,Executed-Pass,tests/e2e/training-workflows.spec.ts,Engineering

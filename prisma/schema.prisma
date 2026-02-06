@@ -108,6 +108,11 @@ enum IntegrationSyncStatus {
   failed
 }
 
+enum ShiftHandoverStatus {
+  draft
+  signed_off
+}
+
 model User {
   id                       String               @id @default(cuid())
   email                    String               @unique
@@ -136,6 +141,12 @@ model User {
   mesExceptionsRaised      MesException[]       @relation("MesExceptionRaisedBy")
   mesExceptionsAcknowledged MesException[]      @relation("MesExceptionAcknowledgedBy")
   mesExceptionsResolved    MesException[]       @relation("MesExceptionResolvedBy")
+  exceptionEscalationPoliciesCreated ExceptionEscalationPolicy[] @relation("ExceptionEscalationPolicyCreatedBy")
+  exceptionEscalationPoliciesUpdated ExceptionEscalationPolicy[] @relation("ExceptionEscalationPolicyUpdatedBy")
+  exceptionEscalationEventsTriggered ExceptionEscalationEvent[] @relation("ExceptionEscalationEventTriggeredBy")
+  shiftHandoversCreated    ShiftHandover[]      @relation("ShiftHandoverCreatedBy")
+  shiftHandoversSignedOff  ShiftHandover[]      @relation("ShiftHandoverSignedOffBy")
+  shiftHandoverEntriesCreated ShiftHandoverEntry[] @relation("ShiftHandoverEntryCreatedBy")
   changeoverStandardsCreated ChangeoverStandard[] @relation("ChangeoverStandardCreatedBy")
   changeoverRunsCreated    ChangeoverRun[]      @relation("ChangeoverRunCreatedBy")
   changeoverRunsClosed     ChangeoverRun[]      @relation("ChangeoverRunClosedBy")
@@ -432,6 +443,10 @@ model MesException {
   title                String
   description          String?
   status               MesExceptionStatus @default(open)
+  ackDueAt             DateTime?
+  resolveDueAt         DateTime?
+  escalationLevel      Int                @default(0)
+  lastEscalatedAt      DateTime?
   raisedByUserId       String
   raisedBy             User               @relation("MesExceptionRaisedBy", fields: [raisedByUserId], references: [id])
   acknowledgedByUserId String?
@@ -444,13 +459,109 @@ model MesException {
   resolutionNote       String?
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
+  escalationEvents     ExceptionEscalationEvent[]
+  handoverEntries      ShiftHandoverEntry[]
 
   @@index([line, status, createdAt])
+  @@index([line, status, ackDueAt])
+  @@index([line, status, resolveDueAt])
   @@index([machineId, status])
   @@index([workOrderId, status])
   @@index([raisedByUserId, createdAt])
   @@index([acknowledgedByUserId, acknowledgedAt])
   @@index([resolvedByUserId, resolvedAt])
+}
+
+model ExceptionEscalationPolicy {
+  id                        String                    @id @default(cuid())
+  line                      String                    @unique
+  acknowledgeWithinMinutes  Int                       @default(30)
+  resolveWithinMinutes      Int                       @default(240)
+  escalationIntervalMinutes Int                       @default(30)
+  escalationRoles           Json
+  active                    Boolean                   @default(true)
+  createdByUserId           String
+  createdBy                 User                      @relation("ExceptionEscalationPolicyCreatedBy", fields: [createdByUserId], references: [id])
+  updatedByUserId           String?
+  updatedBy                 User?                     @relation("ExceptionEscalationPolicyUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  createdAt                 DateTime                  @default(now())
+  updatedAt                 DateTime                  @updatedAt
+  events                    ExceptionEscalationEvent[]
+
+  @@index([line, active])
+  @@index([createdByUserId, createdAt])
+  @@index([updatedByUserId, updatedAt])
+}
+
+model ExceptionEscalationEvent {
+  id                String                     @id @default(cuid())
+  exceptionId       String
+  exception         MesException               @relation(fields: [exceptionId], references: [id], onDelete: Cascade)
+  policyId          String?
+  policy            ExceptionEscalationPolicy? @relation(fields: [policyId], references: [id], onDelete: SetNull)
+  line              String
+  reason            String
+  escalationLevel   Int
+  escalatedToRole   String
+  dueAt             DateTime?
+  metadata          Json?
+  triggeredByUserId String?
+  triggeredBy       User?                      @relation("ExceptionEscalationEventTriggeredBy", fields: [triggeredByUserId], references: [id], onDelete: SetNull)
+  createdAt         DateTime                   @default(now())
+
+  @@unique([exceptionId, escalationLevel])
+  @@index([line, createdAt])
+  @@index([exceptionId, createdAt])
+  @@index([policyId, createdAt])
+  @@index([triggeredByUserId, createdAt])
+}
+
+model ShiftHandover {
+  id                String               @id @default(cuid())
+  line              String
+  shiftCode         String
+  status            ShiftHandoverStatus  @default(draft)
+  startedAt         DateTime
+  endedAt           DateTime
+  summary           String?
+  createdByUserId   String
+  createdBy         User                 @relation("ShiftHandoverCreatedBy", fields: [createdByUserId], references: [id])
+  signedOffByUserId String?
+  signedOffBy       User?                @relation("ShiftHandoverSignedOffBy", fields: [signedOffByUserId], references: [id], onDelete: SetNull)
+  signedOffAt       DateTime?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  entries           ShiftHandoverEntry[]
+
+  @@index([line, status, startedAt])
+  @@index([line, startedAt, endedAt])
+  @@index([createdByUserId, createdAt])
+  @@index([signedOffByUserId, signedOffAt])
+}
+
+model ShiftHandoverEntry {
+  id              String       @id @default(cuid())
+  handoverId      String
+  handover        ShiftHandover @relation(fields: [handoverId], references: [id], onDelete: Cascade)
+  line            String
+  category        String
+  priority        String
+  title           String
+  details         String?
+  exceptionId     String?
+  exception       MesException? @relation(fields: [exceptionId], references: [id], onDelete: SetNull)
+  carriedForward  Boolean      @default(false)
+  resolved        Boolean      @default(false)
+  createdByUserId String
+  createdBy       User         @relation("ShiftHandoverEntryCreatedBy", fields: [createdByUserId], references: [id])
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@unique([handoverId, exceptionId])
+  @@index([handoverId, createdAt])
+  @@index([line, createdAt])
+  @@index([exceptionId, createdAt])
+  @@index([createdByUserId, createdAt])
 }
 
 model ChangeoverStandard {

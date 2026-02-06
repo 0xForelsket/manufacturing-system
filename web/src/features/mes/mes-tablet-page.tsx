@@ -31,6 +31,7 @@ import type {
   MesDowntimeCloseResponse,
   MesDowntimeCreateResponse,
   MesExceptionCreateResponse,
+  MesExceptionItem,
   MesExceptionListResponse,
   MesExceptionUpdateResponse,
   MesGenealogyResponse,
@@ -77,6 +78,64 @@ function exceptionBadgeClass(status: string): string {
     return "border-amber-300 bg-amber-50 text-amber-700";
   }
   return "border-emerald-300 bg-emerald-50 text-emerald-700";
+}
+
+function formatSlaCountdown(targetIso: string | null): string {
+  if (!targetIso) {
+    return "n/a";
+  }
+
+  const diffMinutes = dayjs(targetIso).diff(dayjs(), "minute");
+  if (diffMinutes < 0) {
+    return `${Math.abs(diffMinutes)}m overdue`;
+  }
+
+  const hours = Math.floor(diffMinutes / 60);
+  const minutes = diffMinutes % 60;
+  if (hours > 0) {
+    return `${hours}h ${minutes}m left`;
+  }
+
+  return `${minutes}m left`;
+}
+
+function exceptionSlaBadgeClass(targetIso: string | null): string {
+  if (!targetIso) {
+    return "border-zinc-300 bg-zinc-100 text-zinc-700";
+  }
+
+  const overdue = dayjs(targetIso).isBefore(dayjs());
+  if (overdue) {
+    return "border-red-300 bg-red-50 text-red-700";
+  }
+
+  const remainingMinutes = dayjs(targetIso).diff(dayjs(), "minute");
+  if (remainingMinutes <= 30) {
+    return "border-amber-300 bg-amber-50 text-amber-700";
+  }
+
+  return "border-emerald-300 bg-emerald-50 text-emerald-700";
+}
+
+function currentExceptionSla(item: MesExceptionItem): { label: string; dueAt: string | null } {
+  if (item.status === "resolved") {
+    return {
+      label: "Resolved",
+      dueAt: null
+    };
+  }
+
+  if (item.status === "open") {
+    return {
+      label: "Ack SLA",
+      dueAt: item.ackDueAt ?? item.resolveDueAt
+    };
+  }
+
+  return {
+    label: "Resolve SLA",
+    dueAt: item.resolveDueAt
+  };
 }
 
 function nextOperationStatuses(status: MesWorkOrderOperationStatus): MesWorkOrderOperationStatus[] {
@@ -1305,81 +1364,94 @@ export function MesTabletPage(): ReactElement {
                 {exceptionsQuery.isFetching ? <Skeleton className="h-20 w-full" /> : null}
 
                 <div className="space-y-2">
-                  {exceptionItems.slice(0, 8).map((item) => (
-                    <div key={item.exceptionId} className="rounded border border-zinc-200 bg-zinc-50 p-2 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="font-medium text-zinc-800">{item.title}</p>
-                        <Badge variant="outline" className={exceptionBadgeClass(item.status)}>
-                          {item.status}
-                        </Badge>
+                  {exceptionItems.slice(0, 8).map((item) => {
+                    const sla = currentExceptionSla(item);
+                    return (
+                      <div key={item.exceptionId} className="rounded border border-zinc-200 bg-zinc-50 p-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="font-medium text-zinc-800">{item.title}</p>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <Badge variant="outline" className={exceptionBadgeClass(item.status)}>
+                              {item.status}
+                            </Badge>
+                            <Badge variant="outline" className={exceptionSlaBadgeClass(sla.dueAt)}>
+                              {sla.label}: {formatSlaCountdown(sla.dueAt)}
+                            </Badge>
+                            {item.escalationLevel > 0 ? (
+                              <Badge variant="outline" className="border-violet-300 bg-violet-50 text-violet-700">
+                                Esc L{item.escalationLevel}
+                              </Badge>
+                            ) : null}
+                          </div>
+                        </div>
+                        <p className="mt-1 text-zinc-600">
+                          {item.type} · {item.severity} · {dayjs(item.createdAt).format("MMM D, h:mm A")}
+                        </p>
+                        {item.description ? (
+                          <p className="mt-1 text-zinc-600">{item.description}</p>
+                        ) : null}
+                        {canExecute && item.status === "open" ? (
+                          <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]">
+                            <Input
+                              className="h-8"
+                              value={ackNoteByException[item.exceptionId] ?? ""}
+                              onChange={(event) =>
+                                setAckNoteByException((current) => ({
+                                  ...current,
+                                  [item.exceptionId]: event.target.value
+                                }))
+                              }
+                              placeholder="Acknowledgement note"
+                            />
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                void exceptionAcknowledgeMutation.mutateAsync({
+                                  exceptionId: item.exceptionId,
+                                  acknowledgementNote: ackNoteByException[item.exceptionId] ?? undefined
+                                })
+                              }
+                            >
+                              Acknowledge
+                            </Button>
+                          </div>
+                        ) : null}
+                        {canManage && item.status !== "resolved" ? (
+                          <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]">
+                            <Input
+                              className="h-8"
+                              value={resolveNoteByException[item.exceptionId] ?? ""}
+                              onChange={(event) =>
+                                setResolveNoteByException((current) => ({
+                                  ...current,
+                                  [item.exceptionId]: event.target.value
+                                }))
+                              }
+                              placeholder="Resolution note"
+                            />
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={
+                                exceptionResolveMutation.isPending ||
+                                !(resolveNoteByException[item.exceptionId]?.trim() || "").length
+                              }
+                              onClick={() =>
+                                void exceptionResolveMutation.mutateAsync({
+                                  exceptionId: item.exceptionId,
+                                  resolutionNote: resolveNoteByException[item.exceptionId]?.trim() ?? ""
+                                })
+                              }
+                            >
+                              Resolve
+                            </Button>
+                          </div>
+                        ) : null}
                       </div>
-                      <p className="mt-1 text-zinc-600">
-                        {item.type} · {item.severity} · {dayjs(item.createdAt).format("MMM D, h:mm A")}
-                      </p>
-                      {item.description ? (
-                        <p className="mt-1 text-zinc-600">{item.description}</p>
-                      ) : null}
-                      {canExecute && item.status === "open" ? (
-                        <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]">
-                          <Input
-                            className="h-8"
-                            value={ackNoteByException[item.exceptionId] ?? ""}
-                            onChange={(event) =>
-                              setAckNoteByException((current) => ({
-                                ...current,
-                                [item.exceptionId]: event.target.value
-                              }))
-                            }
-                            placeholder="Acknowledgement note"
-                          />
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              void exceptionAcknowledgeMutation.mutateAsync({
-                                exceptionId: item.exceptionId,
-                                acknowledgementNote: ackNoteByException[item.exceptionId] ?? undefined
-                              })
-                            }
-                          >
-                            Acknowledge
-                          </Button>
-                        </div>
-                      ) : null}
-                      {canManage && item.status !== "resolved" ? (
-                        <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]">
-                          <Input
-                            className="h-8"
-                            value={resolveNoteByException[item.exceptionId] ?? ""}
-                            onChange={(event) =>
-                              setResolveNoteByException((current) => ({
-                                ...current,
-                                [item.exceptionId]: event.target.value
-                              }))
-                            }
-                            placeholder="Resolution note"
-                          />
-                          <Button
-                            type="button"
-                            size="sm"
-                            disabled={
-                              exceptionResolveMutation.isPending ||
-                              !(resolveNoteByException[item.exceptionId]?.trim() || "").length
-                            }
-                            onClick={() =>
-                              void exceptionResolveMutation.mutateAsync({
-                                exceptionId: item.exceptionId,
-                                resolutionNote: resolveNoteByException[item.exceptionId]?.trim() ?? ""
-                              })
-                            }
-                          >
-                            Resolve
-                          </Button>
-                        </div>
-                      ) : null}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </CardContent>
             </Card>

@@ -18,6 +18,7 @@ const envSchema = z.object({
   MES_KPI_TIMEOUT_MS: z.coerce.number().int().positive().default(1500),
   MES_KPI_RETRY_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(5).default(3),
   MES_KPI_RETRY_BASE_DELAY_MS: z.coerce.number().int().min(0).default(150),
+  MES_EXCEPTION_ESCALATION_INTERVAL_SECONDS: z.coerce.number().int().positive().default(60),
   AUTH_JWT_SECRET: z.string().min(32).default("local-dev-only-auth-secret-change-me"),
   ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(15),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),

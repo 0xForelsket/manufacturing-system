@@ -1,100 +1,1574 @@
-openapi: 3.1.0
+openapi: 3.0.3
 info:
   title: Standalone MES + Training API
-  version: 2.0.0
+  version: 2.1.0
 servers:
   - url: /api/v1
+security:
+  - BearerAccessToken: []
 components:
   securitySchemes:
     BearerAccessToken:
       type: http
       scheme: bearer
       bearerFormat: JWT
+  parameters:
+    LineParam:
+      name: line
+      in: query
+      required: true
+      schema:
+        type: string
+    LimitParam:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details: {}
+
+    UserScope:
+      type: object
+      required: [scopeType, scopeValue]
+      properties:
+        scopeType:
+          type: string
+        scopeValue:
+          type: string
+
+    UserSummary:
+      type: object
+      required: [id, displayName, email]
+      properties:
+        id:
+          type: string
+        displayName:
+          type: string
+        email:
+          type: string
+          format: email
+
+    AuthUser:
+      type: object
+      required: [id, email, displayName, role, permissions, scopes]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        role:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserScope'
+
+    AuthSessionResponse:
+      type: object
+      required:
+        - tokenType
+        - accessToken
+        - accessTokenExpiresAt
+        - refreshToken
+        - refreshTokenExpiresAt
+        - sessionId
+        - user
+      properties:
+        tokenType:
+          type: string
+          enum: [Bearer]
+        accessToken:
+          type: string
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+        refreshToken:
+          type: string
+        refreshTokenExpiresAt:
+          type: string
+          format: date-time
+        sessionId:
+          type: string
+        user:
+          $ref: '#/components/schemas/AuthUser'
+
+    AuthMeResponse:
+      type: object
+      required: [sessionId, user, scopes]
+      properties:
+        sessionId:
+          type: string
+        user:
+          $ref: '#/components/schemas/AuthUser'
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserScope'
+
+    WorkInstructionMachine:
+      type: object
+      required: [id, name, line]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        line:
+          type: string
+
+    WorkInstructionListItem:
+      type: object
+      required: [instructionId, title, machine, publishedVersion]
+      properties:
+        instructionId:
+          type: string
+        title:
+          type: string
+        machine:
+          $ref: '#/components/schemas/WorkInstructionMachine'
+        publishedVersion:
+          type: object
+          required: [version, publishedAt]
+          properties:
+            version:
+              type: integer
+            publishedAt:
+              type: string
+              format: date-time
+              nullable: true
+
+    WorkInstructionListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkInstructionListItem'
+
+    WorkInstructionDetailResponse:
+      type: object
+      required: [instructionId, title, machineId, publishedVersion, signatureRequirement]
+      properties:
+        instructionId:
+          type: string
+        title:
+          type: string
+        machineId:
+          type: string
+        publishedVersion:
+          type: object
+          required: [version, content, publishedAt]
+          properties:
+            version:
+              type: integer
+            content: {}
+            publishedAt:
+              type: string
+              format: date-time
+        signatureRequirement:
+          type: object
+          required: [required, meaning]
+          properties:
+            required:
+              type: boolean
+            meaning:
+              type: string
+
+    SignatureCreateResponse:
+      type: object
+      required: [signatureId, documentType, documentId, documentVersion, meaning, signedAt]
+      properties:
+        signatureId:
+          type: string
+        documentType:
+          type: string
+        documentId:
+          type: string
+        documentVersion:
+          type: integer
+        meaning:
+          type: string
+        signedAt:
+          type: string
+          format: date-time
+
+    WorkInstructionPublishResponse:
+      type: object
+      required: [instructionId, versionId, version, publishedAt, archivedVersions, retraining]
+      properties:
+        instructionId:
+          type: string
+        versionId:
+          type: string
+        version:
+          type: integer
+        publishedAt:
+          type: string
+          format: date-time
+        archivedVersions:
+          type: integer
+        retraining:
+          type: object
+          required: [enabled, dueAt, assignmentsCreated, skillId]
+          properties:
+            enabled:
+              type: boolean
+            dueAt:
+              type: string
+              format: date-time
+              nullable: true
+            assignmentsCreated:
+              type: integer
+            skillId:
+              type: string
+              nullable: true
+
+    SkillItem:
+      type: object
+      required: [skillId, key, name, line, active, createdAt, createdBy]
+      properties:
+        skillId:
+          type: string
+        key:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        line:
+          type: string
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          $ref: '#/components/schemas/UserSummary'
+
+    SkillListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillItem'
+
+    SkillAssignmentStatus:
+      type: string
+      enum: [assigned, in_progress, completed]
+
+    SkillAssignmentItem:
+      type: object
+      required:
+        - assignmentId
+        - line
+        - status
+        - assignedAt
+        - updatedAt
+        - skill
+        - assignee
+        - assignedBy
+      properties:
+        assignmentId:
+          type: string
+        line:
+          type: string
+        status:
+          $ref: '#/components/schemas/SkillAssignmentStatus'
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        assignedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        triggeredByInstructionVersionId:
+          type: string
+          nullable: true
+        skill:
+          type: object
+          required: [skillId, key, name, active]
+          properties:
+            skillId:
+              type: string
+            key:
+              type: string
+            name:
+              type: string
+            description:
+              type: string
+              nullable: true
+            active:
+              type: boolean
+        assignee:
+          $ref: '#/components/schemas/UserSummary'
+        assignedBy:
+          $ref: '#/components/schemas/UserSummary'
+        completedBy:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+          nullable: true
+
+    SkillAssignmentListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillAssignmentItem'
+
+    SkillMatrixResponse:
+      type: object
+      required: [line, skills, users, cells, summary]
+      properties:
+        line:
+          type: string
+        skills:
+          type: array
+          items:
+            type: object
+            required: [skillId, key, name, active]
+            properties:
+              skillId:
+                type: string
+              key:
+                type: string
+              name:
+                type: string
+              description:
+                type: string
+                nullable: true
+              active:
+                type: boolean
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserSummary'
+        cells:
+          type: array
+          items:
+            type: object
+            required: [assignmentId, userId, skillId, status, assignedAt]
+            properties:
+              assignmentId:
+                type: string
+              userId:
+                type: string
+              skillId:
+                type: string
+              status:
+                $ref: '#/components/schemas/SkillAssignmentStatus'
+              dueAt:
+                type: string
+                format: date-time
+                nullable: true
+              completedAt:
+                type: string
+                format: date-time
+                nullable: true
+              assignedAt:
+                type: string
+                format: date-time
+        summary:
+          type: array
+          items:
+            type: object
+            required: [userId, assigned, inProgress, completed]
+            properties:
+              userId:
+                type: string
+              assigned:
+                type: integer
+              inProgress:
+                type: integer
+              completed:
+                type: integer
+
+    AuditEventItem:
+      type: object
+      required: [id, entityType, entityId, action, occurredAt]
+      properties:
+        id:
+          type: string
+        entityType:
+          type: string
+        entityId:
+          type: string
+        action:
+          type: string
+        actorUserId:
+          type: string
+          nullable: true
+        occurredAt:
+          type: string
+          format: date-time
+        metadata: {}
+
+    AuditEventsResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEventItem'
+
+    MesKpiSnapshotResponse:
+      type: object
+      required: [line, machineId, windowMinutes, capturedAt, source, items, summary]
+      properties:
+        line:
+          type: string
+        machineId:
+          type: string
+          nullable: true
+        windowMinutes:
+          type: integer
+        capturedAt:
+          type: string
+          format: date-time
+        source:
+          type: object
+          required: [driver, attempts, timeoutMs, maxAttempts]
+          properties:
+            driver:
+              type: string
+            attempts:
+              type: integer
+            timeoutMs:
+              type: integer
+            maxAttempts:
+              type: integer
+        items:
+          type: array
+          items:
+            type: object
+            required: [kpiKey, label, value, unit, trend, status, capturedAt]
+            properties:
+              kpiKey:
+                type: string
+              label:
+                type: string
+              value:
+                type: number
+              unit:
+                type: string
+              target:
+                type: number
+              trend:
+                type: string
+                enum: [up, down, flat]
+              status:
+                type: string
+                enum: [on_track, watch, off_track]
+              machineId:
+                type: string
+                nullable: true
+              capturedAt:
+                type: string
+                format: date-time
+        summary:
+          type: object
+          required: [onTrack, watch, offTrack]
+          properties:
+            onTrack:
+              type: integer
+            watch:
+              type: integer
+            offTrack:
+              type: integer
+
+    MesWorkOrderOperation:
+      type: object
+      required: [operationId, sequence, code, name, status, startedAt, completedAt, createdAt, updatedAt]
+      properties:
+        operationId:
+          type: string
+        sequence:
+          type: integer
+        code:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+          enum: [planned, in_progress, completed, skipped]
+        assignedUser:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    MesWorkOrderItem:
+      type: object
+      required:
+        - workOrderId
+        - line
+        - orderCode
+        - partNumber
+        - targetQuantity
+        - priority
+        - producedQuantity
+        - scrapQuantity
+        - status
+        - createdAt
+        - updatedAt
+        - createdBy
+        - operations
+      properties:
+        workOrderId:
+          type: string
+        line:
+          type: string
+        machineId:
+          type: string
+          nullable: true
+        machine:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+            line:
+              type: string
+        orderCode:
+          type: string
+        partNumber:
+          type: string
+        description:
+          type: string
+          nullable: true
+        targetQuantity:
+          type: integer
+        priority:
+          type: integer
+        plannedDurationMinutes:
+          type: integer
+          nullable: true
+        producedQuantity:
+          type: integer
+        scrapQuantity:
+          type: integer
+        status:
+          type: string
+          enum: [planned, in_progress, completed, cancelled]
+        scheduledStartAt:
+          type: string
+          format: date-time
+          nullable: true
+        scheduledEndAt:
+          type: string
+          format: date-time
+          nullable: true
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+        schedulerNote:
+          type: string
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        createdBy:
+          $ref: '#/components/schemas/UserSummary'
+        startedBy:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+          nullable: true
+        completedBy:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+          nullable: true
+        operations:
+          type: array
+          items:
+            $ref: '#/components/schemas/MesWorkOrderOperation'
+
+    MesWorkOrderListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MesWorkOrderItem'
+
+    MesDispatchWorkOrderItem:
+      allOf:
+        - $ref: '#/components/schemas/MesWorkOrderItem'
+        - type: object
+          required: [isLate, conflictWorkOrderIds, maintenanceWindowIds, pmLockoutTaskIds, isPlanningLocked]
+          properties:
+            isLate:
+              type: boolean
+            conflictWorkOrderIds:
+              type: array
+              items:
+                type: string
+            maintenanceWindowIds:
+              type: array
+              items:
+                type: string
+            pmLockoutTaskIds:
+              type: array
+              items:
+                type: string
+            isPlanningLocked:
+              type: boolean
+
+    MesDispatchBoardResponse:
+      type: object
+      required: [line, summary, items]
+      properties:
+        line:
+          type: string
+        summary:
+          type: object
+          required:
+            - planned
+            - inProgress
+            - completed
+            - cancelled
+            - latePlanned
+            - conflicted
+            - openExceptions
+            - maintenanceWindows
+            - pmLockouts
+            - planningBlocked
+            - totalTarget
+            - totalProduced
+          properties:
+            planned:
+              type: integer
+            inProgress:
+              type: integer
+            completed:
+              type: integer
+            cancelled:
+              type: integer
+            latePlanned:
+              type: integer
+            conflicted:
+              type: integer
+            openExceptions:
+              type: integer
+            maintenanceWindows:
+              type: integer
+            pmLockouts:
+              type: integer
+            planningBlocked:
+              type: integer
+            totalTarget:
+              type: integer
+            totalProduced:
+              type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MesDispatchWorkOrderItem'
+
+    MesExceptionItem:
+      type: object
+      required:
+        - exceptionId
+        - line
+        - type
+        - severity
+        - title
+        - status
+        - escalationLevel
+        - createdAt
+        - updatedAt
+        - raisedBy
+      properties:
+        exceptionId:
+          type: string
+        line:
+          type: string
+        machineId:
+          type: string
+          nullable: true
+        workOrderId:
+          type: string
+          nullable: true
+        type:
+          type: string
+        severity:
+          type: string
+          enum: [low, medium, high, critical]
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [open, acknowledged, resolved]
+        ackDueAt:
+          type: string
+          format: date-time
+          nullable: true
+        resolveDueAt:
+          type: string
+          format: date-time
+          nullable: true
+        escalationLevel:
+          type: integer
+        lastEscalatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        acknowledgementNote:
+          type: string
+          nullable: true
+        resolutionNote:
+          type: string
+          nullable: true
+        acknowledgedAt:
+          type: string
+          format: date-time
+          nullable: true
+        resolvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        raisedBy:
+          $ref: '#/components/schemas/UserSummary'
+        acknowledgedBy:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+          nullable: true
+        resolvedBy:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+          nullable: true
+
+    MesExceptionListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MesExceptionItem'
+
+    MesExceptionEscalationPolicy:
+      type: object
+      required:
+        - policyId
+        - line
+        - acknowledgeWithinMinutes
+        - resolveWithinMinutes
+        - escalationIntervalMinutes
+        - escalationRoles
+        - active
+      properties:
+        policyId:
+          type: string
+          nullable: true
+        line:
+          type: string
+        acknowledgeWithinMinutes:
+          type: integer
+        resolveWithinMinutes:
+          type: integer
+        escalationIntervalMinutes:
+          type: integer
+        escalationRoles:
+          type: array
+          items:
+            type: string
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdBy:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+          nullable: true
+        updatedBy:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+          nullable: true
+
+    MesExceptionEscalationEvent:
+      type: object
+      required:
+        - eventId
+        - exceptionId
+        - line
+        - reason
+        - escalationLevel
+        - escalatedToRole
+        - createdAt
+        - exception
+      properties:
+        eventId:
+          type: string
+        exceptionId:
+          type: string
+        line:
+          type: string
+        reason:
+          type: string
+        escalationLevel:
+          type: integer
+        escalatedToRole:
+          type: string
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+        metadata: {}
+        createdAt:
+          type: string
+          format: date-time
+        triggeredBy:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+          nullable: true
+        exception:
+          type: object
+          required: [exceptionId, status, title, severity, line]
+          properties:
+            exceptionId:
+              type: string
+            status:
+              type: string
+              enum: [open, acknowledged, resolved]
+            title:
+              type: string
+            severity:
+              type: string
+            line:
+              type: string
+
+    MesExceptionEscalationListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MesExceptionEscalationEvent'
+
+    MesShiftHandoverEntry:
+      type: object
+      required:
+        - entryId
+        - handoverId
+        - line
+        - category
+        - priority
+        - title
+        - carriedForward
+        - resolved
+        - createdAt
+        - updatedAt
+        - createdBy
+      properties:
+        entryId:
+          type: string
+        handoverId:
+          type: string
+        line:
+          type: string
+        category:
+          type: string
+        priority:
+          type: string
+        title:
+          type: string
+        details:
+          type: string
+          nullable: true
+        exceptionId:
+          type: string
+          nullable: true
+        carriedForward:
+          type: boolean
+        resolved:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        createdBy:
+          $ref: '#/components/schemas/UserSummary'
+        exception:
+          type: object
+          nullable: true
+          properties:
+            exceptionId:
+              type: string
+            status:
+              type: string
+            title:
+              type: string
+            severity:
+              type: string
+
+    MesShiftHandoverItem:
+      type: object
+      required:
+        - handoverId
+        - line
+        - shiftCode
+        - status
+        - startedAt
+        - endedAt
+        - entryCount
+        - createdAt
+        - updatedAt
+        - createdBy
+      properties:
+        handoverId:
+          type: string
+        line:
+          type: string
+        shiftCode:
+          type: string
+          enum: [A, B, C]
+        status:
+          type: string
+          enum: [draft, signed_off]
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+        summary:
+          type: string
+          nullable: true
+        signedOffAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        entryCount:
+          type: integer
+        createdBy:
+          $ref: '#/components/schemas/UserSummary'
+        signedOffBy:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+          nullable: true
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/MesShiftHandoverEntry'
+
+    MesShiftHandoverListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MesShiftHandoverItem'
+
+    MesCurrentShiftHandoverResponse:
+      type: object
+      required: [handover]
+      properties:
+        handover:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/MesShiftHandoverItem'
+          nullable: true
+
+    MesChangeoverRunStatus:
+      type: string
+      enum: [planned, in_progress, completed, cancelled]
+
+    MesMaintenanceWindowStatus:
+      type: string
+      enum: [scheduled, completed, cancelled]
+
+    MesPmTaskStatus:
+      type: string
+      enum: [open, in_progress, resolved, cancelled]
+
+    MesChangeoverStandardItem:
+      type: object
+      required:
+        - standardId
+        - line
+        - name
+        - expectedMinutes
+        - steps
+        - active
+        - createdAt
+        - updatedAt
+        - createdBy
+      properties:
+        standardId:
+          type: string
+        line:
+          type: string
+        machineId:
+          type: string
+          nullable: true
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        expectedMinutes:
+          type: integer
+        steps:
+          type: array
+          items:
+            type: string
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        createdBy:
+          $ref: '#/components/schemas/UserSummary'
+
+    MesChangeoverStandardListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MesChangeoverStandardItem'
+
+    MesChangeoverRunItem:
+      type: object
+      required:
+        - runId
+        - line
+        - status
+        - expectedMinutes
+        - createdAt
+        - updatedAt
+        - createdBy
+      properties:
+        runId:
+          type: string
+        line:
+          type: string
+        machineId:
+          type: string
+          nullable: true
+        workOrderId:
+          type: string
+          nullable: true
+        standardId:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/MesChangeoverRunStatus'
+        plannedStartAt:
+          type: string
+          format: date-time
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        endedAt:
+          type: string
+          format: date-time
+          nullable: true
+        expectedMinutes:
+          type: integer
+        actualMinutes:
+          type: integer
+          nullable: true
+        setupLossMinutes:
+          type: integer
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        createdBy:
+          $ref: '#/components/schemas/UserSummary'
+        closedBy:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+        standard:
+          type: object
+          nullable: true
+          properties:
+            standardId:
+              type: string
+            name:
+              type: string
+            expectedMinutes:
+              type: integer
+
+    MesChangeoverRunListResponse:
+      type: object
+      required: [summary, items]
+      properties:
+        summary:
+          type: object
+          required:
+            - planned
+            - inProgress
+            - completed
+            - cancelled
+            - totalSetupLossMinutes
+            - positiveSetupLossMinutes
+          properties:
+            planned:
+              type: integer
+            inProgress:
+              type: integer
+            completed:
+              type: integer
+            cancelled:
+              type: integer
+            totalSetupLossMinutes:
+              type: integer
+            positiveSetupLossMinutes:
+              type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MesChangeoverRunItem'
+
+    MesMaintenanceWindowItem:
+      type: object
+      required:
+        - windowId
+        - line
+        - title
+        - startsAt
+        - endsAt
+        - status
+        - createdAt
+        - updatedAt
+        - createdBy
+      properties:
+        windowId:
+          type: string
+        line:
+          type: string
+        machineId:
+          type: string
+          nullable: true
+        title:
+          type: string
+        reason:
+          type: string
+          nullable: true
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/MesMaintenanceWindowStatus'
+        closedAt:
+          type: string
+          format: date-time
+          nullable: true
+        closureNote:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        createdBy:
+          $ref: '#/components/schemas/UserSummary'
+        closedBy:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+
+    MesMaintenanceWindowListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MesMaintenanceWindowItem'
+
+    MesPmTaskItem:
+      type: object
+      required:
+        - taskId
+        - line
+        - title
+        - status
+        - lockPlanning
+        - createdAt
+        - updatedAt
+        - createdBy
+      properties:
+        taskId:
+          type: string
+        line:
+          type: string
+        machineId:
+          type: string
+          nullable: true
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: '#/components/schemas/MesPmTaskStatus'
+        lockPlanning:
+          type: boolean
+        resolvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        resolutionNote:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        createdBy:
+          $ref: '#/components/schemas/UserSummary'
+        resolvedBy:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+
+    MesPmTaskListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MesPmTaskItem'
+
 paths:
   /health:
     get:
       summary: Health check
+      security: []
       responses:
         '200':
           description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, time]
+                properties:
+                  status:
+                    type: string
+                  time:
+                    type: string
+                    format: date-time
 
   /auth/login:
     post:
       summary: Login and issue access/refresh tokens
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, secret]
+              properties:
+                email:
+                  type: string
+                  format: email
+                secret:
+                  type: string
       responses:
         '200':
-          description: Tokens issued
+          description: Authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
         '401':
           description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '423':
           description: Account locked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '429':
           description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /auth/refresh:
     post:
       summary: Rotate refresh token and issue new token pair
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken:
+                  type: string
       responses:
         '200':
           description: Tokens rotated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
         '401':
           description: Invalid refresh token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /auth/me:
     get:
-      summary: Return authenticated user and scope context
-      security:
-        - BearerAccessToken: []
+      summary: Return authenticated user/session context
       responses:
         '200':
-          description: Authenticated context
+          description: Session context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthMeResponse'
         '401':
           description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /auth/logout:
     post:
       summary: Revoke current session
-      security:
-        - BearerAccessToken: []
       responses:
         '204':
           description: Session revoked
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /audit-events:
     get:
       summary: Query immutable audit events for supported entities
-      security:
-        - BearerAccessToken: []
+      parameters:
+        - name: entityType
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: entityId
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: action
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
-          description: Audit events listed
+          description: Audit events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventsResponse'
         '400':
           description: Unsupported entity type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Entity not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /work-instructions:
     get:
       summary: List published work instructions for a line
-      security:
-        - BearerAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: machineId
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
-          description: Instructions listed
+          description: Instruction list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkInstructionListResponse'
         '403':
           description: Forbidden
-        '404':
-          description: Machine not found
-        '409':
-          description: Machine line mismatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /work-instructions/{instructionId}:
     get:
       summary: Get published work instruction detail
-      security:
-        - BearerAccessToken: []
       parameters:
         - name: instructionId
           in: path
@@ -104,161 +1578,341 @@ paths:
       responses:
         '200':
           description: Instruction detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkInstructionDetailResponse'
         '404':
-          description: Instruction not found
-        '409':
-          description: No published version
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /work-instructions/{instructionId}/signatures:
     post:
       summary: Create instruction signature with re-authentication
-      security:
-        - BearerAccessToken: []
       parameters:
         - name: instructionId
           in: path
           required: true
           schema:
             type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [method, credential, meaning, deviceId]
+              properties:
+                method:
+                  type: string
+                  enum: [pin, password]
+                credential:
+                  type: string
+                meaning:
+                  type: string
+                deviceId:
+                  type: string
       responses:
         '201':
           description: Signature created
-        '400':
-          description: Invalid signature meaning
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignatureCreateResponse'
         '401':
           description: Re-authentication failed
-        '403':
-          description: Forbidden
-        '423':
-          description: Signature lockout active
-        '429':
-          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /work-instructions/{instructionId}/publish:
     post:
       summary: Publish new instruction version and optionally assign retraining
-      security:
-        - BearerAccessToken: []
       parameters:
         - name: instructionId
           in: path
           required: true
           schema:
             type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: {}
+                assignRetraining:
+                  type: boolean
+                  default: true
+                dueInDays:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
       responses:
         '201':
-          description: Instruction published
-        '403':
-          description: Forbidden
-        '404':
-          description: Instruction not found
+          description: Published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkInstructionPublishResponse'
 
   /skills:
     get:
-      summary: List skills
-      security:
-        - BearerAccessToken: []
+      summary: List skills by line
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: active
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
-          description: Skills listed
-        '403':
-          description: Forbidden
+          description: Skill list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillListResponse'
     post:
       summary: Create skill
-      security:
-        - BearerAccessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, name, line]
+              properties:
+                key:
+                  type: string
+                name:
+                  type: string
+                description:
+                  type: string
+                line:
+                  type: string
+                active:
+                  type: boolean
       responses:
         '201':
           description: Skill created
-        '403':
-          description: Forbidden
-        '409':
-          description: Skill key conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillItem'
 
   /skills/assignments:
     get:
       summary: List skill assignments
-      security:
-        - BearerAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: userId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/SkillAssignmentStatus'
+        - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
-          description: Assignments listed
-        '403':
-          description: Forbidden
+          description: Assignment list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillAssignmentListResponse'
     post:
       summary: Create skill assignment
-      security:
-        - BearerAccessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [skillId, assigneeUserId, line]
+              properties:
+                skillId:
+                  type: string
+                assigneeUserId:
+                  type: string
+                line:
+                  type: string
+                dueAt:
+                  type: string
+                  format: date-time
+                note:
+                  type: string
       responses:
         '201':
           description: Assignment created
-        '403':
-          description: Forbidden
-        '404':
-          description: Skill or assignee not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillAssignmentItem'
 
   /skills/assignments/{assignmentId}/status:
     patch:
       summary: Update skill assignment status
-      security:
-        - BearerAccessToken: []
       parameters:
         - name: assignmentId
           in: path
           required: true
           schema:
             type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  $ref: '#/components/schemas/SkillAssignmentStatus'
+                note:
+                  type: string
       responses:
         '200':
           description: Assignment updated
-        '403':
-          description: Forbidden
-        '404':
-          description: Assignment not found
-        '409':
-          description: Invalid status transition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillAssignmentItem'
 
   /skills/matrix:
     get:
-      summary: Get skills matrix for a line
-      security:
-        - BearerAccessToken: []
+      summary: Get skill matrix
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: includeInactive
+          in: query
+          schema:
+            type: boolean
       responses:
         '200':
-          description: Matrix returned
-        '403':
-          description: Forbidden
+          description: Matrix
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillMatrixResponse'
 
   /mes/kpis:
     get:
       summary: Read MES KPI snapshot
-      security:
-        - BearerAccessToken: []
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: machineId
+          in: query
+          schema:
+            type: string
+        - name: windowMinutes
+          in: query
+          schema:
+            type: integer
+            minimum: 5
+            maximum: 720
       responses:
         '200':
           description: KPI snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesKpiSnapshotResponse'
 
   /mes/work-orders:
+    get:
+      summary: List MES work orders
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: machineId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [planned, in_progress, completed, cancelled]
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Work orders
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesWorkOrderListResponse'
     post:
-      summary: Create work order
-      security:
-        - BearerAccessToken: []
+      summary: Create MES work order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [line, orderCode, partNumber, targetQuantity, operations]
+              properties:
+                line:
+                  type: string
+                machineId:
+                  type: string
+                orderCode:
+                  type: string
+                partNumber:
+                  type: string
+                description:
+                  type: string
+                targetQuantity:
+                  type: integer
+                priority:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                plannedDurationMinutes:
+                  type: integer
+                  minimum: 5
+                  maximum: 1440
+                scheduledStartAt:
+                  type: string
+                  format: date-time
+                dueAt:
+                  type: string
+                  format: date-time
+                schedulerNote:
+                  type: string
+                operations:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [sequence, code, name]
+                    properties:
+                      sequence:
+                        type: integer
+                      code:
+                        type: string
+                      name:
+                        type: string
+                      assignedUserId:
+                        type: string
       responses:
         '201':
           description: Work order created
-    get:
-      summary: List work orders
-      security:
-        - BearerAccessToken: []
-      responses:
-        '200':
-          description: Work orders listed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesWorkOrderItem'
 
   /mes/work-orders/{workOrderId}:
     get:
-      summary: Get work order detail
-      security:
-        - BearerAccessToken: []
+      summary: Get MES work order detail
       parameters:
         - name: workOrderId
           in: path
@@ -268,27 +1922,51 @@ paths:
       responses:
         '200':
           description: Work order detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesWorkOrderItem'
 
   /mes/work-orders/{workOrderId}/status:
     patch:
-      summary: Update work order status
-      security:
-        - BearerAccessToken: []
+      summary: Update MES work order status
       parameters:
         - name: workOrderId
           in: path
           required: true
           schema:
             type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [planned, in_progress, completed, cancelled]
+                reason:
+                  type: string
+                credential:
+                  type: string
+                method:
+                  type: string
+                  enum: [pin, password]
+                deviceId:
+                  type: string
       responses:
         '200':
-          description: Work order status updated
+          description: Work order updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesWorkOrderItem'
 
   /mes/work-orders/{workOrderId}/operations/{operationId}:
     patch:
-      summary: Update operation status or assignment
-      security:
-        - BearerAccessToken: []
+      summary: Update operation status/assignment
       parameters:
         - name: workOrderId
           in: path
@@ -300,378 +1978,808 @@ paths:
           required: true
           schema:
             type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [planned, in_progress, completed, skipped]
+                assignedUserId:
+                  type: string
+                  nullable: true
       responses:
         '200':
           description: Operation updated
-
-  /mes/work-orders/{workOrderId}/events:
-    post:
-      summary: Record production event
-      security:
-        - BearerAccessToken: []
-      responses:
-        '201':
-          description: Event recorded
-
-  /mes/downtime-events:
-    post:
-      summary: Create downtime event
-      security:
-        - BearerAccessToken: []
-      responses:
-        '201':
-          description: Downtime event created
-
-  /mes/downtime-events/{eventId}/close:
-    patch:
-      summary: Close downtime event
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: eventId
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Downtime event closed
-
-  /mes/oee/summary:
-    get:
-      summary: Get OEE summary
-      security:
-        - BearerAccessToken: []
-      responses:
-        '200':
-          description: OEE summary
-
-  /mes/quality-checks:
-    post:
-      summary: Create quality check
-      security:
-        - BearerAccessToken: []
-      responses:
-        '201':
-          description: Quality check created
-    get:
-      summary: List quality checks
-      security:
-        - BearerAccessToken: []
-      responses:
-        '200':
-          description: Quality checks listed
-
-  /mes/nonconformances:
-    post:
-      summary: Create nonconformance
-      security:
-        - BearerAccessToken: []
-      responses:
-        '201':
-          description: Nonconformance created
-    get:
-      summary: List nonconformances
-      security:
-        - BearerAccessToken: []
-      responses:
-        '200':
-          description: Nonconformances listed
-
-  /mes/nonconformances/{nonconformanceId}/status:
-    patch:
-      summary: Update nonconformance status
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: nonconformanceId
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Nonconformance updated
-
-  /mes/exceptions:
-    post:
-      summary: Raise MES exception
-      security:
-        - BearerAccessToken: []
-      responses:
-        '201':
-          description: Exception created
-    get:
-      summary: List MES exceptions
-      security:
-        - BearerAccessToken: []
-      responses:
-        '200':
-          description: Exceptions listed
-
-  /mes/exceptions/{exceptionId}/acknowledge:
-    patch:
-      summary: Acknowledge MES exception
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: exceptionId
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Exception acknowledged
-
-  /mes/exceptions/{exceptionId}/resolve:
-    patch:
-      summary: Resolve MES exception
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: exceptionId
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Exception resolved
-
-  /mes/changeover-standards:
-    post:
-      summary: Create changeover standard
-      security:
-        - BearerAccessToken: []
-      responses:
-        '201':
-          description: Changeover standard created
-    get:
-      summary: List changeover standards
-      security:
-        - BearerAccessToken: []
-      responses:
-        '200':
-          description: Changeover standards listed
-
-  /mes/changeover-standards/{standardId}:
-    patch:
-      summary: Update changeover standard
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: standardId
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Changeover standard updated
-
-  /mes/changeover-runs:
-    post:
-      summary: Create changeover run
-      security:
-        - BearerAccessToken: []
-      responses:
-        '201':
-          description: Changeover run created
-    get:
-      summary: List changeover runs
-      security:
-        - BearerAccessToken: []
-      responses:
-        '200':
-          description: Changeover runs listed
-
-  /mes/changeover-runs/{runId}/start:
-    patch:
-      summary: Start changeover run
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: runId
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Changeover run started
-
-  /mes/changeover-runs/{runId}/complete:
-    patch:
-      summary: Complete changeover run
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: runId
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Changeover run completed
-
-  /mes/maintenance-windows:
-    post:
-      summary: Create maintenance window
-      security:
-        - BearerAccessToken: []
-      responses:
-        '201':
-          description: Maintenance window created
-    get:
-      summary: List maintenance windows
-      security:
-        - BearerAccessToken: []
-      responses:
-        '200':
-          description: Maintenance windows listed
-
-  /mes/maintenance-windows/{windowId}/status:
-    patch:
-      summary: Update maintenance window status
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: windowId
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Maintenance window updated
-
-  /mes/pm-tasks:
-    post:
-      summary: Create PM task
-      security:
-        - BearerAccessToken: []
-      responses:
-        '201':
-          description: PM task created
-    get:
-      summary: List PM tasks
-      security:
-        - BearerAccessToken: []
-      responses:
-        '200':
-          description: PM tasks listed
-
-  /mes/pm-tasks/{taskId}/status:
-    patch:
-      summary: Update PM task status
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: taskId
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: PM task updated
-
-  /mes/material-lots:
-    post:
-      summary: Create material lot
-      security:
-        - BearerAccessToken: []
-      responses:
-        '201':
-          description: Material lot created
-    get:
-      summary: List material lots
-      security:
-        - BearerAccessToken: []
-      responses:
-        '200':
-          description: Material lots listed
-
-  /mes/work-orders/{workOrderId}/lot-consumptions:
-    post:
-      summary: Record lot consumption
-      security:
-        - BearerAccessToken: []
-      responses:
-        '201':
-          description: Lot consumption recorded
-
-  /mes/work-orders/{workOrderId}/genealogy:
-    get:
-      summary: Get work order genealogy
-      security:
-        - BearerAccessToken: []
-      responses:
-        '200':
-          description: Genealogy returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesWorkOrderOperation'
 
   /mes/dispatch/board:
     get:
-      summary: Get dispatch board
-      security:
-        - BearerAccessToken: []
+      summary: Read dispatch board with planner lock signals
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: includeCompleted
+          in: query
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
-          description: Dispatch board returned
+          description: Dispatch board
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesDispatchBoardResponse'
 
   /mes/dispatch/work-orders/{workOrderId}/schedule:
     patch:
-      summary: Update work order schedule fields
-      security:
-        - BearerAccessToken: []
+      summary: Update dispatch schedule fields
       parameters:
         - name: workOrderId
           in: path
           required: true
           schema:
             type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                machineId:
+                  type: string
+                  nullable: true
+                scheduledStartAt:
+                  type: string
+                  format: date-time
+                  nullable: true
+                priority:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                plannedDurationMinutes:
+                  type: integer
+                  minimum: 5
+                  maximum: 1440
+                  nullable: true
+                dueAt:
+                  type: string
+                  format: date-time
+                  nullable: true
+                schedulerNote:
+                  type: string
+                  nullable: true
       responses:
         '200':
-          description: Schedule updated
+          description: Work order updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesWorkOrderItem'
 
-  /mes/integration-sync:
+  /mes/exceptions:
+    get:
+      summary: List MES exceptions
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, acknowledged, resolved]
+        - name: machineId
+          in: query
+          schema:
+            type: string
+        - name: workOrderId
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Exception list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesExceptionListResponse'
     post:
-      summary: Create integration sync job
-      security:
-        - BearerAccessToken: []
+      summary: Raise MES exception
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [line, type, severity, title]
+              properties:
+                line:
+                  type: string
+                machineId:
+                  type: string
+                workOrderId:
+                  type: string
+                type:
+                  type: string
+                severity:
+                  type: string
+                  enum: [low, medium, high, critical]
+                title:
+                  type: string
+                description:
+                  type: string
       responses:
         '201':
-          description: Sync job created
-    get:
-      summary: List integration sync jobs
-      security:
-        - BearerAccessToken: []
-      responses:
-        '200':
-          description: Sync jobs listed
+          description: Exception created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesExceptionItem'
 
-  /mes/integration-sync/reconciliation:
-    get:
-      summary: Get integration reconciliation summary
-      security:
-        - BearerAccessToken: []
-      responses:
-        '200':
-          description: Reconciliation summary
-
-  /mes/integration-sync/{jobId}/retry:
+  /mes/exceptions/{exceptionId}/acknowledge:
     patch:
-      summary: Retry integration sync job
-      security:
-        - BearerAccessToken: []
+      summary: Acknowledge exception
       parameters:
-        - name: jobId
+        - name: exceptionId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                acknowledgementNote:
+                  type: string
+      responses:
+        '200':
+          description: Exception updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesExceptionItem'
+
+  /mes/exceptions/{exceptionId}/resolve:
+    patch:
+      summary: Resolve exception
+      parameters:
+        - name: exceptionId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resolutionNote]
+              properties:
+                resolutionNote:
+                  type: string
+      responses:
+        '200':
+          description: Exception resolved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesExceptionItem'
+
+  /mes/exception-escalation-policy:
+    get:
+      summary: Read line escalation policy
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+      responses:
+        '200':
+          description: Escalation policy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesExceptionEscalationPolicy'
+    put:
+      summary: Upsert line escalation policy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - line
+                - acknowledgeWithinMinutes
+                - resolveWithinMinutes
+                - escalationIntervalMinutes
+                - escalationRoles
+                - active
+              properties:
+                line:
+                  type: string
+                acknowledgeWithinMinutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 1440
+                resolveWithinMinutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 10080
+                escalationIntervalMinutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 1440
+                escalationRoles:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                active:
+                  type: boolean
+      responses:
+        '200':
+          description: Escalation policy updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesExceptionEscalationPolicy'
+
+  /mes/exceptions/escalations:
+    get:
+      summary: List escalation events
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: exceptionId
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Escalation events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesExceptionEscalationListResponse'
+
+  /mes/handovers:
+    get:
+      summary: List shift handovers for a line
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [draft, signed_off]
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Handover list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesShiftHandoverListResponse'
+    post:
+      summary: Create shift handover draft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [line, shiftCode, startedAt, endedAt]
+              properties:
+                line:
+                  type: string
+                shiftCode:
+                  type: string
+                  enum: [A, B, C]
+                startedAt:
+                  type: string
+                  format: date-time
+                endedAt:
+                  type: string
+                  format: date-time
+                summary:
+                  type: string
+      responses:
+        '201':
+          description: Handover draft created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesShiftHandoverItem'
+
+  /mes/handovers/current:
+    get:
+      summary: Get current in-window handover for a line
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+      responses:
+        '200':
+          description: Current handover payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesCurrentShiftHandoverResponse'
+
+  /mes/handovers/{handoverId}:
+    get:
+      summary: Get handover detail
+      parameters:
+        - name: handoverId
           in: path
           required: true
           schema:
             type: string
       responses:
         '200':
-          description: Sync job retry accepted
+          description: Handover detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesShiftHandoverItem'
+
+  /mes/handovers/{handoverId}/entries:
+    post:
+      summary: Add handover entry
+      parameters:
+        - name: handoverId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category, priority, title]
+              properties:
+                category:
+                  type: string
+                priority:
+                  type: string
+                  enum: [low, medium, high, critical]
+                title:
+                  type: string
+                details:
+                  type: string
+                exceptionId:
+                  type: string
+                carriedForward:
+                  type: boolean
+                resolved:
+                  type: boolean
+      responses:
+        '201':
+          description: Handover entry created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesShiftHandoverEntry'
+
+  /mes/handovers/{handoverId}/signoff:
+    post:
+      summary: Sign off handover and carry unresolved exceptions
+      parameters:
+        - name: handoverId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                summary:
+                  type: string
+      responses:
+        '200':
+          description: Handover signed off
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesShiftHandoverItem'
+
+  /mes/changeover-standards:
+    get:
+      summary: List changeover standards
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: machineId
+          in: query
+          schema:
+            type: string
+        - name: active
+          in: query
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Changeover standard list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesChangeoverStandardListResponse'
+    post:
+      summary: Create changeover standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [line, name, expectedMinutes]
+              properties:
+                line:
+                  type: string
+                machineId:
+                  type: string
+                name:
+                  type: string
+                description:
+                  type: string
+                expectedMinutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 480
+                steps:
+                  type: array
+                  maxItems: 40
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: Changeover standard created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesChangeoverStandardItem'
+
+  /mes/changeover-standards/{standardId}:
+    patch:
+      summary: Update changeover standard
+      parameters:
+        - name: standardId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                  nullable: true
+                expectedMinutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 480
+                steps:
+                  type: array
+                  maxItems: 40
+                  items:
+                    type: string
+                active:
+                  type: boolean
+      responses:
+        '200':
+          description: Changeover standard updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesChangeoverStandardItem'
+
+  /mes/changeover-runs:
+    get:
+      summary: List changeover runs
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/MesChangeoverRunStatus'
+        - name: machineId
+          in: query
+          schema:
+            type: string
+        - name: workOrderId
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Changeover run list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesChangeoverRunListResponse'
+    post:
+      summary: Create planned changeover run
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [line]
+              properties:
+                line:
+                  type: string
+                machineId:
+                  type: string
+                workOrderId:
+                  type: string
+                standardId:
+                  type: string
+                plannedStartAt:
+                  type: string
+                  format: date-time
+                expectedMinutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 480
+                note:
+                  type: string
+      responses:
+        '201':
+          description: Changeover run created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesChangeoverRunItem'
+
+  /mes/changeover-runs/{runId}/start:
+    patch:
+      summary: Start planned changeover run
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                startedAt:
+                  type: string
+                  format: date-time
+                note:
+                  type: string
+      responses:
+        '200':
+          description: Changeover run started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesChangeoverRunItem'
+
+  /mes/changeover-runs/{runId}/complete:
+    patch:
+      summary: Complete in-progress changeover run
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                endedAt:
+                  type: string
+                  format: date-time
+                note:
+                  type: string
+      responses:
+        '200':
+          description: Changeover run completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesChangeoverRunItem'
+
+  /mes/maintenance-windows:
+    get:
+      summary: List maintenance windows
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: machineId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/MesMaintenanceWindowStatus'
+        - name: includePast
+          in: query
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Maintenance window list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesMaintenanceWindowListResponse'
+    post:
+      summary: Create maintenance window
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [line, title, startsAt, endsAt]
+              properties:
+                line:
+                  type: string
+                machineId:
+                  type: string
+                title:
+                  type: string
+                reason:
+                  type: string
+                startsAt:
+                  type: string
+                  format: date-time
+                endsAt:
+                  type: string
+                  format: date-time
+      responses:
+        '201':
+          description: Maintenance window created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesMaintenanceWindowItem'
+
+  /mes/maintenance-windows/{windowId}/status:
+    patch:
+      summary: Update maintenance window status
+      parameters:
+        - name: windowId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  $ref: '#/components/schemas/MesMaintenanceWindowStatus'
+                closureNote:
+                  type: string
+      responses:
+        '200':
+          description: Maintenance window updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesMaintenanceWindowItem'
+
+  /mes/pm-tasks:
+    get:
+      summary: List preventive maintenance tasks
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: machineId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/MesPmTaskStatus'
+        - name: lockPlanning
+          in: query
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: PM task list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesPmTaskListResponse'
+    post:
+      summary: Create preventive maintenance task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [line, title]
+              properties:
+                line:
+                  type: string
+                machineId:
+                  type: string
+                title:
+                  type: string
+                description:
+                  type: string
+                dueAt:
+                  type: string
+                  format: date-time
+                lockPlanning:
+                  type: boolean
+      responses:
+        '201':
+          description: PM task created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesPmTaskItem'
+
+  /mes/pm-tasks/{taskId}/status:
+    patch:
+      summary: Update preventive maintenance task status
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  $ref: '#/components/schemas/MesPmTaskStatus'
+                lockPlanning:
+                  type: boolean
+                resolutionNote:
+                  type: string
+      responses:
+        '200':
+          description: PM task updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesPmTaskItem'

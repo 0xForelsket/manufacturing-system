@@ -22,3 +22,16 @@ This folder contains templates and evidence references for Part 11-oriented vali
 - `evidence/mes_fork_baseline_web_lint.log`
 - `evidence/mes_fork_baseline_web_build.log`
 - `evidence/mes_fork_baseline_test_e2e.log`
+- `evidence/2026-02-07_URS_MES_Training_Pilot.md`
+- `evidence/2026-02-07_FS_DS_MES_Training_Pilot.md`
+- `evidence/2026-02-07_RTM_MES_Training_Pilot.csv`
+- `evidence/2026-02-07_IQ_MES_Training_Pilot.md`
+- `evidence/2026-02-07_OQ_MES_Training_Pilot.md`
+- `evidence/2026-02-07_PQ_MES_Training_Pilot.md`
+- `evidence/2026-02-07_Validation_Summary_MES_Training_Pilot.md`
+- `evidence/2026-02-07_final_test.log`
+- `evidence/2026-02-07_final_build.log`
+- `evidence/2026-02-07_final_openapi_lint.log`
+- `evidence/2026-02-07_final_web_lint.log`
+- `evidence/2026-02-07_final_web_build.log`
+- `evidence/2026-02-07_final_test_e2e.log`

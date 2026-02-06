@@ -82,11 +82,28 @@ Schedule patch supports:
 - `GET /mes/exceptions` (line exception inbox, `mes:read`)
 - `PATCH /mes/exceptions/:exceptionId/acknowledge` (`mes:execute`)
 - `PATCH /mes/exceptions/:exceptionId/resolve` (`mes:manage`)
+- `GET /mes/exception-escalation-policy` (`mes:read`)
+- `PUT /mes/exception-escalation-policy` (`mes:manage`)
+- `GET /mes/exceptions/escalations` (`mes:read`)
 
 Exception statuses:
 - `open`
 - `acknowledged`
 - `resolved`
+
+Escalation/SLA fields on exception payloads:
+- `ackDueAt`
+- `resolveDueAt`
+- `escalationLevel`
+- `lastEscalatedAt`
+
+Escalation policy payload:
+- `line`
+- `acknowledgeWithinMinutes`
+- `resolveWithinMinutes`
+- `escalationIntervalMinutes`
+- `escalationRoles[]`
+- `active`
 
 ### 7) Planner Grid + Changeover (R2.7 Stream 2)
 - `POST /mes/changeover-standards` (`mes:plan`)
@@ -135,7 +152,23 @@ Planning lockout behavior:
   - Summary counters: `maintenanceWindows`, `pmLockouts`, `planningBlocked`
   - Item-level signals: `maintenanceWindowIds`, `pmLockoutTaskIds`, `isPlanningLocked`
 
-### 9) Integration + Reconciliation
+### 9) Shift Handover Logbook (MT-207)
+- `POST /mes/handovers` (`mes:plan`)
+- `GET /mes/handovers/current` (`mes:read`)
+- `GET /mes/handovers` (`mes:read`)
+- `GET /mes/handovers/:handoverId` (`mes:read`)
+- `POST /mes/handovers/:handoverId/entries` (`mes:plan`)
+- `POST /mes/handovers/:handoverId/signoff` (`mes:manage`)
+
+Handover statuses:
+- `draft`
+- `signed_off`
+
+Signoff behavior:
+- Once signed off, handover is immutable.
+- Unresolved exceptions for the same line are auto-carried as handover entries when missing.
+
+### 10) Integration + Reconciliation
 - `POST /mes/integration-sync`
 - `GET /mes/integration-sync`
 - `GET /mes/integration-sync/reconciliation`
@@ -147,6 +180,7 @@ Planning lockout behavior:
 - `404 *_NOT_FOUND`
 - `409 *_MISMATCH | *_OUT_OF_SCOPE | INVALID_*_TRANSITION | *_INSUFFICIENT_QUANTITY`
 - `409 INVALID_MES_EXCEPTION_STATUS_TRANSITION`
+- `409 HANDOVER_LOCKED | HANDOVER_ENTRY_DUPLICATE | MES_EXCEPTION_LINE_MISMATCH`
 - `409 INVALID_CHANGEOVER_RUN_STATUS_TRANSITION | INVALID_CHANGEOVER_TIMESTAMPS`
 - `409 MAINTENANCE_WINDOW_CONFLICT | PM_LOCKOUT_ACTIVE | INVALID_MAINTENANCE_WINDOW_STATUS_TRANSITION | INVALID_PM_TASK_STATUS_TRANSITION`
 - `422 VALIDATION_ERROR | MES_SIGNATURE_REQUIRED`

@@ -9,6 +9,7 @@ import {
   ProductionEventType,
   QualityCheckResult,
   ScopeType,
+  ShiftHandoverStatus,
   SignatureMeaning,
   SignatureMethod,
   WorkOrderOperationStatus,
@@ -24,6 +25,10 @@ import { prisma } from "../lib/prisma.js";
 import { requirePermission } from "../middleware/rbac.js";
 import { createAuditEvent } from "../services/audit-service.js";
 import { fetchMesKpiSnapshot } from "../services/mes-kpi-adapter.js";
+import {
+  DEFAULT_EXCEPTION_ESCALATION_POLICY,
+  normalizeEscalationRoles
+} from "../services/mes-exception-escalation-service.js";
 
 const queryBooleanSchema = z.preprocess((value) => {
   if (typeof value === "string") {
@@ -268,6 +273,64 @@ const mesExceptionResolveBodySchema = z.object({
   resolutionNote: z.string().min(1).max(1_000)
 });
 
+const exceptionEscalationPolicyQuerySchema = z.object({
+  line: z.string().min(1)
+});
+
+const exceptionEscalationPolicyUpsertBodySchema = z.object({
+  line: z.string().min(1),
+  acknowledgeWithinMinutes: z.coerce.number().int().min(1).max(1_440),
+  resolveWithinMinutes: z.coerce.number().int().min(1).max(10_080),
+  escalationIntervalMinutes: z.coerce.number().int().min(1).max(1_440),
+  escalationRoles: z.array(z.string().trim().min(2).max(40).regex(/^[a-z_]+$/)).min(1).max(8),
+  active: z.boolean().default(true)
+});
+
+const exceptionEscalationListQuerySchema = z.object({
+  line: z.string().min(1),
+  exceptionId: z.string().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100)
+});
+
+const shiftCodeSchema = z.enum(["A", "B", "C"]);
+const handoverPrioritySchema = z.enum(["low", "medium", "high", "critical"]);
+
+const handoverCreateBodySchema = z.object({
+  line: z.string().min(1),
+  shiftCode: shiftCodeSchema,
+  startedAt: z.coerce.date(),
+  endedAt: z.coerce.date(),
+  summary: z.string().max(2_000).optional()
+});
+
+const handoverCurrentQuerySchema = z.object({
+  line: z.string().min(1)
+});
+
+const handoverListQuerySchema = z.object({
+  line: z.string().min(1),
+  status: z.nativeEnum(ShiftHandoverStatus).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50)
+});
+
+const handoverParamsSchema = z.object({
+  handoverId: z.string().min(1)
+});
+
+const handoverEntryCreateBodySchema = z.object({
+  category: z.string().min(1).max(80),
+  priority: handoverPrioritySchema.default("medium"),
+  title: z.string().min(1).max(160),
+  details: z.string().max(2_000).optional(),
+  exceptionId: z.string().min(1).optional(),
+  carriedForward: z.boolean().optional().default(false),
+  resolved: z.boolean().optional().default(false)
+});
+
+const handoverSignoffBodySchema = z.object({
+  summary: z.string().max(2_000).optional()
+});
+
 const changeoverStandardCreateBodySchema = z.object({
   line: z.string().min(1),
   machineId: z.string().min(1).optional(),
@@ -433,6 +496,28 @@ function canTransitionStatus<T extends string>(from: T, to: T, transitions: Reco
     return true;
   }
   return transitions[from].includes(to);
+}
+
+function assertValidShiftWindow(startedAt: Date, endedAt: Date): void {
+  if (endedAt <= startedAt) {
+    throw new AppError(422, "INVALID_SHIFT_WINDOW", "Shift endedAt must be after startedAt");
+  }
+}
+
+function buildDefaultEscalationPolicy(line: string) {
+  return {
+    policyId: null as string | null,
+    line,
+    acknowledgeWithinMinutes: DEFAULT_EXCEPTION_ESCALATION_POLICY.acknowledgeWithinMinutes,
+    resolveWithinMinutes: DEFAULT_EXCEPTION_ESCALATION_POLICY.resolveWithinMinutes,
+    escalationIntervalMinutes: DEFAULT_EXCEPTION_ESCALATION_POLICY.escalationIntervalMinutes,
+    escalationRoles: [...DEFAULT_EXCEPTION_ESCALATION_POLICY.escalationRoles],
+    active: false,
+    createdAt: null as Date | null,
+    updatedAt: null as Date | null,
+    createdBy: null as { id: string; displayName: string; email: string } | null,
+    updatedBy: null as { id: string; displayName: string; email: string } | null
+  };
 }
 
 async function assertMachineMatchesLine(machineId: string, line: string): Promise<void> {
@@ -841,6 +926,10 @@ function mapMesException(item: {
   title: string;
   description: string | null;
   status: MesExceptionStatus;
+  ackDueAt: Date | null;
+  resolveDueAt: Date | null;
+  escalationLevel: number;
+  lastEscalatedAt: Date | null;
   acknowledgementNote: string | null;
   resolutionNote: string | null;
   acknowledgedAt: Date | null;
@@ -861,6 +950,10 @@ function mapMesException(item: {
     title: item.title,
     description: item.description,
     status: item.status,
+    ackDueAt: item.ackDueAt,
+    resolveDueAt: item.resolveDueAt,
+    escalationLevel: item.escalationLevel,
+    lastEscalatedAt: item.lastEscalatedAt,
     acknowledgementNote: item.acknowledgementNote,
     resolutionNote: item.resolutionNote,
     acknowledgedAt: item.acknowledgedAt,
@@ -870,6 +963,176 @@ function mapMesException(item: {
     raisedBy: item.raisedBy,
     acknowledgedBy: item.acknowledgedBy,
     resolvedBy: item.resolvedBy
+  };
+}
+
+function mapExceptionEscalationPolicy(item: {
+  id: string;
+  line: string;
+  acknowledgeWithinMinutes: number;
+  resolveWithinMinutes: number;
+  escalationIntervalMinutes: number;
+  escalationRoles: Prisma.JsonValue;
+  active: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+  createdBy: { id: string; displayName: string; email: string };
+  updatedBy: { id: string; displayName: string; email: string } | null;
+}) {
+  return {
+    policyId: item.id,
+    line: item.line,
+    acknowledgeWithinMinutes: item.acknowledgeWithinMinutes,
+    resolveWithinMinutes: item.resolveWithinMinutes,
+    escalationIntervalMinutes: item.escalationIntervalMinutes,
+    escalationRoles: normalizeEscalationRoles(item.escalationRoles),
+    active: item.active,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+    createdBy: item.createdBy,
+    updatedBy: item.updatedBy
+  };
+}
+
+function mapExceptionEscalationEvent(item: {
+  id: string;
+  exceptionId: string;
+  line: string;
+  reason: string;
+  escalationLevel: number;
+  escalatedToRole: string;
+  dueAt: Date | null;
+  metadata: unknown;
+  createdAt: Date;
+  triggeredBy: { id: string; displayName: string; email: string } | null;
+  exception: {
+    id: string;
+    status: MesExceptionStatus;
+    title: string;
+    severity: string;
+    line: string;
+  };
+}) {
+  return {
+    eventId: item.id,
+    exceptionId: item.exceptionId,
+    line: item.line,
+    reason: item.reason,
+    escalationLevel: item.escalationLevel,
+    escalatedToRole: item.escalatedToRole,
+    dueAt: item.dueAt,
+    metadata: item.metadata,
+    createdAt: item.createdAt,
+    triggeredBy: item.triggeredBy,
+    exception: {
+      exceptionId: item.exception.id,
+      status: item.exception.status,
+      title: item.exception.title,
+      severity: item.exception.severity,
+      line: item.exception.line
+    }
+  };
+}
+
+function mapShiftHandoverEntry(item: {
+  id: string;
+  handoverId: string;
+  line: string;
+  category: string;
+  priority: string;
+  title: string;
+  details: string | null;
+  exceptionId: string | null;
+  carriedForward: boolean;
+  resolved: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+  createdBy: { id: string; displayName: string; email: string };
+  exception: {
+    id: string;
+    status: MesExceptionStatus;
+    title: string;
+    severity: string;
+  } | null;
+}) {
+  return {
+    entryId: item.id,
+    handoverId: item.handoverId,
+    line: item.line,
+    category: item.category,
+    priority: item.priority,
+    title: item.title,
+    details: item.details,
+    exceptionId: item.exceptionId,
+    carriedForward: item.carriedForward,
+    resolved: item.resolved,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+    createdBy: item.createdBy,
+    exception: item.exception
+      ? {
+        exceptionId: item.exception.id,
+        status: item.exception.status,
+        title: item.exception.title,
+        severity: item.exception.severity
+      }
+      : null
+  };
+}
+
+function mapShiftHandover(item: {
+  id: string;
+  line: string;
+  shiftCode: string;
+  status: ShiftHandoverStatus;
+  startedAt: Date;
+  endedAt: Date;
+  summary: string | null;
+  signedOffAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  createdBy: { id: string; displayName: string; email: string };
+  signedOffBy: { id: string; displayName: string; email: string } | null;
+  entries?: Array<{
+    id: string;
+    handoverId: string;
+    line: string;
+    category: string;
+    priority: string;
+    title: string;
+    details: string | null;
+    exceptionId: string | null;
+    carriedForward: boolean;
+    resolved: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+    createdBy: { id: string; displayName: string; email: string };
+    exception: {
+      id: string;
+      status: MesExceptionStatus;
+      title: string;
+      severity: string;
+    } | null;
+  }>;
+  _count?: {
+    entries: number;
+  };
+}) {
+  return {
+    handoverId: item.id,
+    line: item.line,
+    shiftCode: item.shiftCode,
+    status: item.status,
+    startedAt: item.startedAt,
+    endedAt: item.endedAt,
+    summary: item.summary,
+    signedOffAt: item.signedOffAt,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+    createdBy: item.createdBy,
+    signedOffBy: item.signedOffBy,
+    entryCount: item._count?.entries ?? item.entries?.length ?? 0,
+    entries: item.entries?.map(mapShiftHandoverEntry)
   };
 }
 
@@ -2509,6 +2772,23 @@ mesRouter.post("/mes/exceptions", requirePermission("mes:execute"), async (req, 
       }
     }
 
+    const policy = await prisma.exceptionEscalationPolicy.findUnique({
+      where: {
+        line: body.line
+      },
+      select: {
+        id: true,
+        acknowledgeWithinMinutes: true,
+        resolveWithinMinutes: true
+      }
+    });
+
+    const now = new Date();
+    const acknowledgeWithinMinutes = policy?.acknowledgeWithinMinutes ?? DEFAULT_EXCEPTION_ESCALATION_POLICY.acknowledgeWithinMinutes;
+    const resolveWithinMinutes = policy?.resolveWithinMinutes ?? DEFAULT_EXCEPTION_ESCALATION_POLICY.resolveWithinMinutes;
+    const ackDueAt = new Date(now.getTime() + acknowledgeWithinMinutes * 60 * 1000);
+    const resolveDueAt = new Date(now.getTime() + resolveWithinMinutes * 60 * 1000);
+
     const created = await prisma.$transaction(async (tx) => {
       const mesException = await tx.mesException.create({
         data: {
@@ -2519,7 +2799,9 @@ mesRouter.post("/mes/exceptions", requirePermission("mes:execute"), async (req, 
           severity: body.severity,
           title: body.title.trim(),
           description: body.description?.trim(),
-          raisedByUserId: auth.user.id
+          raisedByUserId: auth.user.id,
+          ackDueAt,
+          resolveDueAt
         },
         include: {
           raisedBy: {
@@ -2554,11 +2836,14 @@ mesRouter.post("/mes/exceptions", requirePermission("mes:execute"), async (req, 
         metadata: {
           line: mesException.line,
           machineId: mesException.machineId,
-          workOrderId: mesException.workOrderId,
-          type: mesException.type,
-          severity: mesException.severity
-        }
-      });
+            workOrderId: mesException.workOrderId,
+            type: mesException.type,
+            severity: mesException.severity,
+            ackDueAt: mesException.ackDueAt,
+            resolveDueAt: mesException.resolveDueAt,
+            escalationPolicyId: policy?.id ?? null
+          }
+        });
 
       return mesException;
     });
@@ -2770,6 +3055,690 @@ mesRouter.patch("/mes/exceptions/:exceptionId/resolve", requirePermission("mes:m
     });
 
     res.status(200).json(mapMesException(updated));
+  } catch (error) {
+    next(error);
+  }
+});
+
+mesRouter.get("/mes/exception-escalation-policy", requirePermission("mes:read"), async (req, res, next) => {
+  try {
+    const query = exceptionEscalationPolicyQuerySchema.parse(req.query);
+    assertLineScope(req, query.line);
+
+    const policy = await prisma.exceptionEscalationPolicy.findUnique({
+      where: {
+        line: query.line
+      },
+      include: {
+        createdBy: {
+          select: {
+            id: true,
+            displayName: true,
+            email: true
+          }
+        },
+        updatedBy: {
+          select: {
+            id: true,
+            displayName: true,
+            email: true
+          }
+        }
+      }
+    });
+
+    if (!policy) {
+      res.status(200).json(buildDefaultEscalationPolicy(query.line));
+      return;
+    }
+
+    res.status(200).json(mapExceptionEscalationPolicy(policy));
+  } catch (error) {
+    next(error);
+  }
+});
+
+mesRouter.put("/mes/exception-escalation-policy", requirePermission("mes:manage"), async (req, res, next) => {
+  try {
+    const auth = requireAuthContext(req);
+    const body = exceptionEscalationPolicyUpsertBodySchema.parse(req.body);
+    assertLineScope(req, body.line);
+
+    const normalizedRoles = Array.from(new Set(body.escalationRoles.map((role) => role.trim().toLowerCase())));
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const policy = await tx.exceptionEscalationPolicy.upsert({
+        where: {
+          line: body.line
+        },
+        create: {
+          line: body.line,
+          acknowledgeWithinMinutes: body.acknowledgeWithinMinutes,
+          resolveWithinMinutes: body.resolveWithinMinutes,
+          escalationIntervalMinutes: body.escalationIntervalMinutes,
+          escalationRoles: normalizedRoles as Prisma.InputJsonValue,
+          active: body.active,
+          createdByUserId: auth.user.id,
+          updatedByUserId: auth.user.id
+        },
+        update: {
+          acknowledgeWithinMinutes: body.acknowledgeWithinMinutes,
+          resolveWithinMinutes: body.resolveWithinMinutes,
+          escalationIntervalMinutes: body.escalationIntervalMinutes,
+          escalationRoles: normalizedRoles as Prisma.InputJsonValue,
+          active: body.active,
+          updatedByUserId: auth.user.id
+        },
+        include: {
+          createdBy: {
+            select: {
+              id: true,
+              displayName: true,
+              email: true
+            }
+          },
+          updatedBy: {
+            select: {
+              id: true,
+              displayName: true,
+              email: true
+            }
+          }
+        }
+      });
+
+      await createAuditEvent(tx, {
+        actorUserId: auth.user.id,
+        action: "mes.exception_escalation_policy_upserted",
+        entityType: "exception_escalation_policy",
+        entityId: policy.id,
+        metadata: {
+          line: policy.line,
+          acknowledgeWithinMinutes: policy.acknowledgeWithinMinutes,
+          resolveWithinMinutes: policy.resolveWithinMinutes,
+          escalationIntervalMinutes: policy.escalationIntervalMinutes,
+          escalationRoles: normalizeEscalationRoles(policy.escalationRoles),
+          active: policy.active
+        }
+      });
+
+      return policy;
+    });
+
+    res.status(200).json(mapExceptionEscalationPolicy(updated));
+  } catch (error) {
+    next(error);
+  }
+});
+
+mesRouter.get("/mes/exceptions/escalations", requirePermission("mes:read"), async (req, res, next) => {
+  try {
+    const query = exceptionEscalationListQuerySchema.parse(req.query);
+    assertLineScope(req, query.line);
+
+    if (query.exceptionId) {
+      const existing = await prisma.mesException.findUnique({
+        where: {
+          id: query.exceptionId
+        },
+        select: {
+          line: true
+        }
+      });
+
+      if (!existing) {
+        throw new AppError(404, "MES_EXCEPTION_NOT_FOUND", `MES exception ${query.exceptionId} not found`);
+      }
+
+      if (existing.line !== query.line) {
+        throw new AppError(
+          409,
+          "MES_EXCEPTION_LINE_MISMATCH",
+          `MES exception ${query.exceptionId} is assigned to ${existing.line}, not ${query.line}`
+        );
+      }
+    }
+
+    const items = await prisma.exceptionEscalationEvent.findMany({
+      where: {
+        line: query.line,
+        exceptionId: query.exceptionId
+      },
+      orderBy: {
+        createdAt: "desc"
+      },
+      take: query.limit,
+      include: {
+        triggeredBy: {
+          select: {
+            id: true,
+            displayName: true,
+            email: true
+          }
+        },
+        exception: {
+          select: {
+            id: true,
+            status: true,
+            title: true,
+            severity: true,
+            line: true
+          }
+        }
+      }
+    });
+
+    res.status(200).json({
+      items: items.map(mapExceptionEscalationEvent)
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+mesRouter.post("/mes/handovers", requirePermission("mes:plan"), async (req, res, next) => {
+  try {
+    const auth = requireAuthContext(req);
+    const body = handoverCreateBodySchema.parse(req.body);
+    assertLineScope(req, body.line);
+    assertValidShiftWindow(body.startedAt, body.endedAt);
+
+    const created = await prisma.$transaction(async (tx) => {
+      const handover = await tx.shiftHandover.create({
+        data: {
+          line: body.line,
+          shiftCode: body.shiftCode,
+          startedAt: body.startedAt,
+          endedAt: body.endedAt,
+          summary: body.summary?.trim() || null,
+          createdByUserId: auth.user.id
+        },
+        include: {
+          createdBy: {
+            select: {
+              id: true,
+              displayName: true,
+              email: true
+            }
+          },
+          signedOffBy: {
+            select: {
+              id: true,
+              displayName: true,
+              email: true
+            }
+          },
+          _count: {
+            select: {
+              entries: true
+            }
+          }
+        }
+      });
+
+      await createAuditEvent(tx, {
+        actorUserId: auth.user.id,
+        action: "mes.handover_created",
+        entityType: "shift_handover",
+        entityId: handover.id,
+        metadata: {
+          line: handover.line,
+          shiftCode: handover.shiftCode,
+          startedAt: handover.startedAt,
+          endedAt: handover.endedAt
+        }
+      });
+
+      return handover;
+    });
+
+    res.status(201).json(mapShiftHandover(created));
+  } catch (error) {
+    next(error);
+  }
+});
+
+mesRouter.get("/mes/handovers/current", requirePermission("mes:read"), async (req, res, next) => {
+  try {
+    const query = handoverCurrentQuerySchema.parse(req.query);
+    assertLineScope(req, query.line);
+
+    const now = new Date();
+
+    const current = await prisma.shiftHandover.findFirst({
+      where: {
+        line: query.line,
+        startedAt: { lte: now },
+        endedAt: { gte: now }
+      },
+      orderBy: [
+        { status: "asc" },
+        { startedAt: "desc" }
+      ],
+      include: {
+        createdBy: {
+          select: {
+            id: true,
+            displayName: true,
+            email: true
+          }
+        },
+        signedOffBy: {
+          select: {
+            id: true,
+            displayName: true,
+            email: true
+          }
+        },
+        entries: {
+          orderBy: {
+            createdAt: "asc"
+          },
+          include: {
+            createdBy: {
+              select: {
+                id: true,
+                displayName: true,
+                email: true
+              }
+            },
+            exception: {
+              select: {
+                id: true,
+                status: true,
+                title: true,
+                severity: true
+              }
+            }
+          }
+        },
+        _count: {
+          select: {
+            entries: true
+          }
+        }
+      }
+    });
+
+    if (!current) {
+      res.status(200).json({ handover: null });
+      return;
+    }
+
+    res.status(200).json({ handover: mapShiftHandover(current) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+mesRouter.get("/mes/handovers", requirePermission("mes:read"), async (req, res, next) => {
+  try {
+    const query = handoverListQuerySchema.parse(req.query);
+    assertLineScope(req, query.line);
+
+    const items = await prisma.shiftHandover.findMany({
+      where: {
+        line: query.line,
+        status: query.status
+      },
+      orderBy: {
+        startedAt: "desc"
+      },
+      take: query.limit,
+      include: {
+        createdBy: {
+          select: {
+            id: true,
+            displayName: true,
+            email: true
+          }
+        },
+        signedOffBy: {
+          select: {
+            id: true,
+            displayName: true,
+            email: true
+          }
+        },
+        _count: {
+          select: {
+            entries: true
+          }
+        }
+      }
+    });
+
+    res.status(200).json({
+      items: items.map(mapShiftHandover)
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+mesRouter.get("/mes/handovers/:handoverId", requirePermission("mes:read"), async (req, res, next) => {
+  try {
+    const { handoverId } = handoverParamsSchema.parse(req.params);
+
+    const handover = await prisma.shiftHandover.findUnique({
+      where: {
+        id: handoverId
+      },
+      include: {
+        createdBy: {
+          select: {
+            id: true,
+            displayName: true,
+            email: true
+          }
+        },
+        signedOffBy: {
+          select: {
+            id: true,
+            displayName: true,
+            email: true
+          }
+        },
+        entries: {
+          orderBy: {
+            createdAt: "asc"
+          },
+          include: {
+            createdBy: {
+              select: {
+                id: true,
+                displayName: true,
+                email: true
+              }
+            },
+            exception: {
+              select: {
+                id: true,
+                status: true,
+                title: true,
+                severity: true
+              }
+            }
+          }
+        },
+        _count: {
+          select: {
+            entries: true
+          }
+        }
+      }
+    });
+
+    if (!handover) {
+      throw new AppError(404, "HANDOVER_NOT_FOUND", `Handover ${handoverId} not found`);
+    }
+
+    assertLineScope(req, handover.line);
+
+    res.status(200).json(mapShiftHandover(handover));
+  } catch (error) {
+    next(error);
+  }
+});
+
+mesRouter.post("/mes/handovers/:handoverId/entries", requirePermission("mes:plan"), async (req, res, next) => {
+  try {
+    const auth = requireAuthContext(req);
+    const { handoverId } = handoverParamsSchema.parse(req.params);
+    const body = handoverEntryCreateBodySchema.parse(req.body);
+
+    const handover = await prisma.shiftHandover.findUnique({
+      where: {
+        id: handoverId
+      }
+    });
+
+    if (!handover) {
+      throw new AppError(404, "HANDOVER_NOT_FOUND", `Handover ${handoverId} not found`);
+    }
+
+    assertLineScope(req, handover.line);
+
+    if (handover.status !== ShiftHandoverStatus.draft) {
+      throw new AppError(409, "HANDOVER_LOCKED", "Handover is already signed off");
+    }
+
+    if (body.exceptionId) {
+      const linked = await prisma.mesException.findUnique({
+        where: {
+          id: body.exceptionId
+        },
+        select: {
+          line: true
+        }
+      });
+
+      if (!linked) {
+        throw new AppError(404, "MES_EXCEPTION_NOT_FOUND", `MES exception ${body.exceptionId} not found`);
+      }
+
+      if (linked.line !== handover.line) {
+        throw new AppError(
+          409,
+          "MES_EXCEPTION_LINE_MISMATCH",
+          `MES exception ${body.exceptionId} is assigned to ${linked.line}, not ${handover.line}`
+        );
+      }
+    }
+
+    const created = await prisma.$transaction(async (tx) => {
+      const entry = await tx.shiftHandoverEntry.create({
+        data: {
+          handoverId: handover.id,
+          line: handover.line,
+          category: body.category.trim().toLowerCase(),
+          priority: body.priority,
+          title: body.title.trim(),
+          details: body.details?.trim() || null,
+          exceptionId: body.exceptionId || null,
+          carriedForward: body.carriedForward ?? false,
+          resolved: body.resolved ?? false,
+          createdByUserId: auth.user.id
+        },
+        include: {
+          createdBy: {
+            select: {
+              id: true,
+              displayName: true,
+              email: true
+            }
+          },
+          exception: {
+            select: {
+              id: true,
+              status: true,
+              title: true,
+              severity: true
+            }
+          }
+        }
+      });
+
+      await createAuditEvent(tx, {
+        actorUserId: auth.user.id,
+        action: "mes.handover_entry_added",
+        entityType: "shift_handover_entry",
+        entityId: entry.id,
+        metadata: {
+          handoverId: handover.id,
+          line: handover.line,
+          category: entry.category,
+          priority: entry.priority,
+          exceptionId: entry.exceptionId,
+          carriedForward: entry.carriedForward
+        }
+      });
+
+      return entry;
+    });
+
+    res.status(201).json(mapShiftHandoverEntry(created));
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      next(new AppError(409, "HANDOVER_ENTRY_DUPLICATE", "Entry already exists for this handover/exception"));
+      return;
+    }
+
+    next(error);
+  }
+});
+
+mesRouter.post("/mes/handovers/:handoverId/signoff", requirePermission("mes:manage"), async (req, res, next) => {
+  try {
+    const auth = requireAuthContext(req);
+    const { handoverId } = handoverParamsSchema.parse(req.params);
+    const body = handoverSignoffBodySchema.parse(req.body);
+
+    const existing = await prisma.shiftHandover.findUnique({
+      where: {
+        id: handoverId
+      }
+    });
+
+    if (!existing) {
+      throw new AppError(404, "HANDOVER_NOT_FOUND", `Handover ${handoverId} not found`);
+    }
+
+    assertLineScope(req, existing.line);
+
+    if (existing.status !== ShiftHandoverStatus.draft) {
+      throw new AppError(409, "HANDOVER_LOCKED", "Handover is already signed off");
+    }
+
+    const signed = await prisma.$transaction(async (tx) => {
+      const unresolvedExceptions = await tx.mesException.findMany({
+        where: {
+          line: existing.line,
+          status: {
+            in: [MesExceptionStatus.open, MesExceptionStatus.acknowledged]
+          }
+        },
+        select: {
+          id: true,
+          severity: true,
+          title: true,
+          description: true,
+          status: true
+        }
+      });
+
+      const existingExceptionEntries = await tx.shiftHandoverEntry.findMany({
+        where: {
+          handoverId: existing.id,
+          exceptionId: {
+            not: null
+          }
+        },
+        select: {
+          exceptionId: true
+        }
+      });
+
+      const existingExceptionIds = new Set(
+        existingExceptionEntries
+          .map((entry) => entry.exceptionId)
+          .filter((exceptionId): exceptionId is string => Boolean(exceptionId))
+      );
+
+      const carryForwardData = unresolvedExceptions
+        .filter((exception) => !existingExceptionIds.has(exception.id))
+        .map((exception) => ({
+          handoverId: existing.id,
+          line: existing.line,
+          category: "exception",
+          priority: exception.severity,
+          title: exception.title,
+          details: exception.description ?? `Auto carried forward (${exception.status}).`,
+          exceptionId: exception.id,
+          carriedForward: true,
+          resolved: false,
+          createdByUserId: auth.user.id
+        }));
+
+      if (carryForwardData.length > 0) {
+        await tx.shiftHandoverEntry.createMany({
+          data: carryForwardData,
+          skipDuplicates: true
+        });
+      }
+
+      const next = await tx.shiftHandover.update({
+        where: {
+          id: existing.id
+        },
+        data: {
+          status: ShiftHandoverStatus.signed_off,
+          signedOffByUserId: auth.user.id,
+          signedOffAt: new Date(),
+          summary: body.summary?.trim() || existing.summary
+        },
+        include: {
+          createdBy: {
+            select: {
+              id: true,
+              displayName: true,
+              email: true
+            }
+          },
+          signedOffBy: {
+            select: {
+              id: true,
+              displayName: true,
+              email: true
+            }
+          },
+          entries: {
+            orderBy: {
+              createdAt: "asc"
+            },
+            include: {
+              createdBy: {
+                select: {
+                  id: true,
+                  displayName: true,
+                  email: true
+                }
+              },
+              exception: {
+                select: {
+                  id: true,
+                  status: true,
+                  title: true,
+                  severity: true
+                }
+              }
+            }
+          },
+          _count: {
+            select: {
+              entries: true
+            }
+          }
+        }
+      });
+
+      await createAuditEvent(tx, {
+        actorUserId: auth.user.id,
+        action: "mes.handover_signed_off",
+        entityType: "shift_handover",
+        entityId: next.id,
+        metadata: {
+          line: next.line,
+          shiftCode: next.shiftCode,
+          signedOffAt: next.signedOffAt,
+          carryForwardCount: carryForwardData.length
+        }
+      });
+
+      return next;
+    });
+
+    res.status(200).json(mapShiftHandover(signed));
   } catch (error) {
     next(error);
   }

@@ -776,6 +776,159 @@ describe("R2.5 full MES scope", () => {
     expect(genealogy.body.nonconformances.length).toBeGreaterThanOrEqual(1);
   });
 
+  it("applies escalation policy settings and exposes escalation APIs", async () => {
+    const policy = await request(app)
+      .put("/api/v1/mes/exception-escalation-policy")
+      .set("Authorization", bearer(supervisorAccessToken))
+      .send({
+        line: "Line A",
+        acknowledgeWithinMinutes: 5,
+        resolveWithinMinutes: 45,
+        escalationIntervalMinutes: 10,
+        escalationRoles: ["supervisor", "department_manager", "plant_admin"],
+        active: true
+      })
+      .expect(200);
+
+    expect(policy.body.line).toBe("Line A");
+    expect(policy.body.acknowledgeWithinMinutes).toBe(5);
+    expect(policy.body.resolveWithinMinutes).toBe(45);
+    expect(policy.body.escalationRoles).toEqual(["supervisor", "department_manager", "plant_admin"]);
+
+    await request(app)
+      .put("/api/v1/mes/exception-escalation-policy")
+      .set("Authorization", bearer(plannerAccessToken))
+      .send({
+        line: "Line A",
+        acknowledgeWithinMinutes: 10,
+        resolveWithinMinutes: 60,
+        escalationIntervalMinutes: 15,
+        escalationRoles: ["supervisor"],
+        active: true
+      })
+      .expect(403);
+
+    const created = await request(app)
+      .post("/api/v1/mes/exceptions")
+      .set("Authorization", bearer(operatorAccessToken))
+      .send({
+        line: "Line A",
+        machineId: "M-100",
+        type: "quality",
+        severity: "high",
+        title: "Escalation policy SLA test",
+        description: "Validate ack/resolve deadlines are populated from policy."
+      })
+      .expect(201);
+
+    expect(created.body.ackDueAt).toBeTruthy();
+    expect(created.body.resolveDueAt).toBeTruthy();
+    expect(created.body.escalationLevel).toBe(0);
+
+    const listedPolicy = await request(app)
+      .get("/api/v1/mes/exception-escalation-policy")
+      .set("Authorization", bearer(supervisorAccessToken))
+      .query({ line: "Line A" })
+      .expect(200);
+
+    expect(listedPolicy.body.policyId).toBe(policy.body.policyId);
+
+    const escalations = await request(app)
+      .get("/api/v1/mes/exceptions/escalations")
+      .set("Authorization", bearer(supervisorAccessToken))
+      .query({ line: "Line A", limit: 25 })
+      .expect(200);
+
+    expect(Array.isArray(escalations.body.items)).toBe(true);
+  });
+
+  it("supports handover draft flow and auto carries unresolved exceptions on signoff", async () => {
+    const now = Date.now();
+    const startedAt = new Date(now - 1000 * 60 * 60).toISOString();
+    const endedAt = new Date(now + 1000 * 60 * 60 * 7).toISOString();
+
+    const created = await request(app)
+      .post("/api/v1/mes/handovers")
+      .set("Authorization", bearer(plannerAccessToken))
+      .send({
+        line: "Line A",
+        shiftCode: "A",
+        startedAt,
+        endedAt,
+        summary: "Shift A baseline draft."
+      })
+      .expect(201);
+
+    const handoverId = created.body.handoverId as string;
+
+    await request(app)
+      .post(`/api/v1/mes/handovers/${handoverId}/entries`)
+      .set("Authorization", bearer(plannerAccessToken))
+      .send({
+        category: "operations",
+        priority: "medium",
+        title: "Startup observations",
+        details: "Line is stable after first hour."
+      })
+      .expect(201);
+
+    const unresolved = await request(app)
+      .post("/api/v1/mes/exceptions")
+      .set("Authorization", bearer(operatorAccessToken))
+      .send({
+        line: "Line A",
+        machineId: "M-100",
+        workOrderId,
+        type: "downtime",
+        severity: "critical",
+        title: "Carry-forward test exception",
+        description: "Must appear in handover on signoff."
+      })
+      .expect(201);
+
+    await request(app)
+      .post(`/api/v1/mes/handovers/${handoverId}/signoff`)
+      .set("Authorization", bearer(operatorAccessToken))
+      .send({
+        summary: "Operator should not be allowed to signoff."
+      })
+      .expect(403);
+
+    const signedOff = await request(app)
+      .post(`/api/v1/mes/handovers/${handoverId}/signoff`)
+      .set("Authorization", bearer(supervisorAccessToken))
+      .send({
+        summary: "Shift A completed with pending exception carry-forward."
+      })
+      .expect(200);
+
+    expect(signedOff.body.status).toBe("signed_off");
+    expect(
+      signedOff.body.entries.some(
+        (entry: { exceptionId: string | null; carriedForward: boolean }) =>
+          entry.exceptionId === unresolved.body.exceptionId && entry.carriedForward
+      )
+    ).toBe(true);
+
+    const current = await request(app)
+      .get("/api/v1/mes/handovers/current")
+      .set("Authorization", bearer(supervisorAccessToken))
+      .query({ line: "Line A" })
+      .expect(200);
+
+    expect(current.body.handover?.handoverId).toBe(handoverId);
+
+    await request(app)
+      .post(`/api/v1/mes/handovers/${handoverId}/entries`)
+      .set("Authorization", bearer(plannerAccessToken))
+      .send({
+        category: "operations",
+        priority: "low",
+        title: "Should fail after signoff"
+      })
+      .expect(409);
+  });
+
   it("handles integration queueing, reconciliation, and retry workflows", async () => {
     const queued = await request(app)
       .post("/api/v1/mes/integration-sync")
