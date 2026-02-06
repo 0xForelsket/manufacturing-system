@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
-  title: Connected Worker Platform R1 Thin Slice API
-  version: 1.0.0
+  title: Standalone MES + Training API
+  version: 2.0.0
 servers:
   - url: /api/v1
 components:
@@ -17,22 +17,10 @@ paths:
       responses:
         '200':
           description: OK
+
   /auth/login:
     post:
       summary: Login and issue access/refresh tokens
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email, secret]
-              properties:
-                email:
-                  type: string
-                  format: email
-                secret:
-                  type: string
       responses:
         '200':
           description: Tokens issued
@@ -42,24 +30,16 @@ paths:
           description: Account locked
         '429':
           description: Rate limited
+
   /auth/refresh:
     post:
       summary: Rotate refresh token and issue new token pair
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [refreshToken]
-              properties:
-                refreshToken:
-                  type: string
       responses:
         '200':
           description: Tokens rotated
         '401':
           description: Invalid refresh token
+
   /auth/me:
     get:
       summary: Return authenticated user and scope context
@@ -70,6 +50,7 @@ paths:
           description: Authenticated context
         '401':
           description: Unauthorized
+
   /auth/logout:
     post:
       summary: Revoke current session
@@ -78,469 +59,619 @@ paths:
       responses:
         '204':
           description: Session revoked
-        '401':
-          description: Unauthorized
-  /scan/{assetType}/{assetId}:
-    get:
-      summary: Resolve scan context
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: assetType
-          in: path
-          required: true
-          schema:
-            type: string
-            enum: [machine, workstation, line]
-        - name: assetId
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Scan context
-        '401':
-          description: Unauthorized
-        '403':
-          description: Forbidden
-        '404':
-          description: Asset not found
-  /scan/code/{codeValue}:
-    get:
-      summary: Resolve scan context from QR or asset code
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: codeValue
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Scan context
-        '401':
-          description: Unauthorized
-        '403':
-          description: Forbidden
-        '404':
-          description: Asset code not found
-  /forms:
-    get:
-      summary: List checklist templates for a machine
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: machineId
-          in: query
-          required: true
-          schema:
-            type: string
-        - name: status
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: [active, archived]
-        - name: limit
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-      responses:
-        '200':
-          description: Form templates listed
-        '401':
-          description: Unauthorized
-        '403':
-          description: Forbidden
-        '404':
-          description: Machine not found
-  /forms/{templateId}/submissions:
-    post:
-      summary: Submit checklist values for a template
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: templateId
-          in: path
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [machineId, values]
-              properties:
-                machineId:
-                  type: string
-                operationId:
-                  type: string
-                  format: uuid
-                values:
-                  type: array
-                  minItems: 1
-                  items:
-                    type: object
-                    required: [key, value]
-                    properties:
-                      key:
-                        type: string
-                      value: {}
-      responses:
-        '201':
-          description: Checklist submission created
-        '401':
-          description: Unauthorized
-        '403':
-          description: Forbidden
-        '404':
-          description: Form template not found
-        '409':
-          description: Template machine mismatch
-  /feed:
-    get:
-      summary: List factory feed posts
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: line
-          in: query
-          required: false
-          schema:
-            type: string
-        - name: machineId
-          in: query
-          required: false
-          schema:
-            type: string
-        - name: type
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: [announcement, call_for_help]
-        - name: limit
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-      responses:
-        '200':
-          description: Feed posts listed
-        '401':
-          description: Unauthorized
-        '403':
-          description: Forbidden
-        '404':
-          description: Machine not found
-        '409':
-          description: Machine line mismatch
-    post:
-      summary: Create feed post
-      security:
-        - BearerAccessToken: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [type, line, title, message]
-              properties:
-                type:
-                  type: string
-                  enum: [announcement, call_for_help]
-                line:
-                  type: string
-                machineId:
-                  type: string
-                title:
-                  type: string
-                message:
-                  type: string
-                operationId:
-                  type: string
-                  format: uuid
-      responses:
-        '200':
-          description: Existing feed post replayed from operation id
-        '201':
-          description: Feed post created
-        '401':
-          description: Unauthorized
-        '403':
-          description: Forbidden
-        '404':
-          description: Machine not found
-        '409':
-          description: Machine line mismatch
-  /work-instructions/{instructionId}:
-    get:
-      summary: Get published instruction
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: instructionId
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Instruction details
-        '401':
-          description: Unauthorized
-        '403':
-          description: Forbidden
-  /work-instructions/{instructionId}/signatures:
-    post:
-      summary: Sign instruction acknowledgment
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: instructionId
-          in: path
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [method, credential, meaning, deviceId]
-              properties:
-                method:
-                  type: string
-                  enum: [pin, password]
-                credential:
-                  type: string
-                meaning:
-                  type: string
-                deviceId:
-                  type: string
-      responses:
-        '201':
-          description: Signature created
-        '401':
-          description: Unauthorized or re-auth failed
-        '423':
-          description: Signature re-authentication locked
-        '429':
-          description: Rate limited
-        '403':
-          description: Forbidden
+
   /audit-events:
     get:
-      summary: Query audit events
+      summary: Query immutable audit events for supported entities
       security:
         - BearerAccessToken: []
-      parameters:
-        - name: entityType
-          in: query
-          required: true
-          schema:
-            type: string
-        - name: entityId
-          in: query
-          required: true
-          schema:
-            type: string
       responses:
         '200':
-          description: Audit events
+          description: Audit events listed
         '400':
           description: Unsupported entity type
-        '401':
-          description: Unauthorized
         '403':
           description: Forbidden
         '404':
           description: Entity not found
-  /issues:
+
+  /work-instructions:
     get:
-      summary: List issues for a machine
+      summary: List published work instructions for a line
       security:
         - BearerAccessToken: []
-      parameters:
-        - name: machineId
-          in: query
-          required: true
-          schema:
-            type: string
-        - name: status
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: [open, in_progress, resolved, closed]
-        - name: limit
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 200
       responses:
         '200':
-          description: Issues listed
-        '401':
-          description: Unauthorized
+          description: Instructions listed
         '403':
           description: Forbidden
         '404':
           description: Machine not found
-    post:
-      summary: Create issue
-      security:
-        - BearerAccessToken: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [machineId, category, priority, title, description]
-              properties:
-                machineId:
-                  type: string
-                category:
-                  type: string
-                priority:
-                  type: string
-                title:
-                  type: string
-                description:
-                  type: string
-                operationId:
-                  type: string
-                  format: uuid
-      responses:
-        '200':
-          description: Existing issue replayed from operation id
-        '201':
-          description: Issue created
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [issueId, status, createdAt, notificationQueued]
-                properties:
-                  issueId:
-                    type: string
-                  status:
-                    type: string
-                  createdAt:
-                    type: string
-                    format: date-time
-                  notificationQueued:
-                    type: boolean
-                  notificationJobId:
-                    type: string
-                  notificationDriver:
-                    type: string
-                    enum: [redis, memory]
-        '401':
-          description: Unauthorized
-        '403':
-          description: Forbidden
-  /issues/{issueId}/assign:
-    patch:
-      summary: Assign issue to scoped user
-      security:
-        - BearerAccessToken: []
-      parameters:
-        - name: issueId
-          in: path
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [assigneeUserId]
-              properties:
-                assigneeUserId:
-                  type: string
-      responses:
-        '200':
-          description: Issue assignment updated
-        '401':
-          description: Unauthorized
-        '403':
-          description: Forbidden
-        '404':
-          description: Issue or assignee not found
         '409':
-          description: Assignee out of scope
-  /issues/{issueId}/status:
-    patch:
-      summary: Update issue status
+          description: Machine line mismatch
+
+  /work-instructions/{instructionId}:
+    get:
+      summary: Get published work instruction detail
       security:
         - BearerAccessToken: []
       parameters:
-        - name: issueId
+        - name: instructionId
           in: path
           required: true
           schema:
             type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [status]
-              properties:
-                status:
-                  type: string
-                  enum: [open, in_progress, resolved, closed]
-                note:
-                  type: string
-                operationId:
-                  type: string
-                  format: uuid
       responses:
         '200':
-          description: Issue status updated
+          description: Instruction detail
+        '404':
+          description: Instruction not found
+        '409':
+          description: No published version
+
+  /work-instructions/{instructionId}/signatures:
+    post:
+      summary: Create instruction signature with re-authentication
+      security:
+        - BearerAccessToken: []
+      parameters:
+        - name: instructionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Signature created
+        '400':
+          description: Invalid signature meaning
         '401':
-          description: Unauthorized
+          description: Re-authentication failed
+        '403':
+          description: Forbidden
+        '423':
+          description: Signature lockout active
+        '429':
+          description: Rate limited
+
+  /work-instructions/{instructionId}/publish:
+    post:
+      summary: Publish new instruction version and optionally assign retraining
+      security:
+        - BearerAccessToken: []
+      parameters:
+        - name: instructionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Instruction published
         '403':
           description: Forbidden
         '404':
-          description: Issue not found
+          description: Instruction not found
+
+  /skills:
+    get:
+      summary: List skills
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: Skills listed
+        '403':
+          description: Forbidden
+    post:
+      summary: Create skill
+      security:
+        - BearerAccessToken: []
+      responses:
+        '201':
+          description: Skill created
+        '403':
+          description: Forbidden
+        '409':
+          description: Skill key conflict
+
+  /skills/assignments:
+    get:
+      summary: List skill assignments
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: Assignments listed
+        '403':
+          description: Forbidden
+    post:
+      summary: Create skill assignment
+      security:
+        - BearerAccessToken: []
+      responses:
+        '201':
+          description: Assignment created
+        '403':
+          description: Forbidden
+        '404':
+          description: Skill or assignee not found
+
+  /skills/assignments/{assignmentId}/status:
+    patch:
+      summary: Update skill assignment status
+      security:
+        - BearerAccessToken: []
+      parameters:
+        - name: assignmentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Assignment updated
+        '403':
+          description: Forbidden
+        '404':
+          description: Assignment not found
         '409':
           description: Invalid status transition
-  /issues/{issueId}/history:
+
+  /skills/matrix:
     get:
-      summary: Retrieve issue assignment and status timeline
+      summary: Get skills matrix for a line
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: Matrix returned
+        '403':
+          description: Forbidden
+
+  /mes/kpis:
+    get:
+      summary: Read MES KPI snapshot
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: KPI snapshot
+
+  /mes/work-orders:
+    post:
+      summary: Create work order
+      security:
+        - BearerAccessToken: []
+      responses:
+        '201':
+          description: Work order created
+    get:
+      summary: List work orders
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: Work orders listed
+
+  /mes/work-orders/{workOrderId}:
+    get:
+      summary: Get work order detail
       security:
         - BearerAccessToken: []
       parameters:
-        - name: issueId
+        - name: workOrderId
           in: path
           required: true
           schema:
             type: string
       responses:
         '200':
-          description: Issue history
-        '401':
-          description: Unauthorized
-        '403':
-          description: Forbidden
-        '404':
-          description: Issue not found
+          description: Work order detail
+
+  /mes/work-orders/{workOrderId}/status:
+    patch:
+      summary: Update work order status
+      security:
+        - BearerAccessToken: []
+      parameters:
+        - name: workOrderId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Work order status updated
+
+  /mes/work-orders/{workOrderId}/operations/{operationId}:
+    patch:
+      summary: Update operation status or assignment
+      security:
+        - BearerAccessToken: []
+      parameters:
+        - name: workOrderId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: operationId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Operation updated
+
+  /mes/work-orders/{workOrderId}/events:
+    post:
+      summary: Record production event
+      security:
+        - BearerAccessToken: []
+      responses:
+        '201':
+          description: Event recorded
+
+  /mes/downtime-events:
+    post:
+      summary: Create downtime event
+      security:
+        - BearerAccessToken: []
+      responses:
+        '201':
+          description: Downtime event created
+
+  /mes/downtime-events/{eventId}/close:
+    patch:
+      summary: Close downtime event
+      security:
+        - BearerAccessToken: []
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Downtime event closed
+
+  /mes/oee/summary:
+    get:
+      summary: Get OEE summary
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: OEE summary
+
+  /mes/quality-checks:
+    post:
+      summary: Create quality check
+      security:
+        - BearerAccessToken: []
+      responses:
+        '201':
+          description: Quality check created
+    get:
+      summary: List quality checks
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: Quality checks listed
+
+  /mes/nonconformances:
+    post:
+      summary: Create nonconformance
+      security:
+        - BearerAccessToken: []
+      responses:
+        '201':
+          description: Nonconformance created
+    get:
+      summary: List nonconformances
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: Nonconformances listed
+
+  /mes/nonconformances/{nonconformanceId}/status:
+    patch:
+      summary: Update nonconformance status
+      security:
+        - BearerAccessToken: []
+      parameters:
+        - name: nonconformanceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Nonconformance updated
+
+  /mes/exceptions:
+    post:
+      summary: Raise MES exception
+      security:
+        - BearerAccessToken: []
+      responses:
+        '201':
+          description: Exception created
+    get:
+      summary: List MES exceptions
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: Exceptions listed
+
+  /mes/exceptions/{exceptionId}/acknowledge:
+    patch:
+      summary: Acknowledge MES exception
+      security:
+        - BearerAccessToken: []
+      parameters:
+        - name: exceptionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Exception acknowledged
+
+  /mes/exceptions/{exceptionId}/resolve:
+    patch:
+      summary: Resolve MES exception
+      security:
+        - BearerAccessToken: []
+      parameters:
+        - name: exceptionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Exception resolved
+
+  /mes/changeover-standards:
+    post:
+      summary: Create changeover standard
+      security:
+        - BearerAccessToken: []
+      responses:
+        '201':
+          description: Changeover standard created
+    get:
+      summary: List changeover standards
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: Changeover standards listed
+
+  /mes/changeover-standards/{standardId}:
+    patch:
+      summary: Update changeover standard
+      security:
+        - BearerAccessToken: []
+      parameters:
+        - name: standardId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Changeover standard updated
+
+  /mes/changeover-runs:
+    post:
+      summary: Create changeover run
+      security:
+        - BearerAccessToken: []
+      responses:
+        '201':
+          description: Changeover run created
+    get:
+      summary: List changeover runs
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: Changeover runs listed
+
+  /mes/changeover-runs/{runId}/start:
+    patch:
+      summary: Start changeover run
+      security:
+        - BearerAccessToken: []
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Changeover run started
+
+  /mes/changeover-runs/{runId}/complete:
+    patch:
+      summary: Complete changeover run
+      security:
+        - BearerAccessToken: []
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Changeover run completed
+
+  /mes/maintenance-windows:
+    post:
+      summary: Create maintenance window
+      security:
+        - BearerAccessToken: []
+      responses:
+        '201':
+          description: Maintenance window created
+    get:
+      summary: List maintenance windows
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: Maintenance windows listed
+
+  /mes/maintenance-windows/{windowId}/status:
+    patch:
+      summary: Update maintenance window status
+      security:
+        - BearerAccessToken: []
+      parameters:
+        - name: windowId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Maintenance window updated
+
+  /mes/pm-tasks:
+    post:
+      summary: Create PM task
+      security:
+        - BearerAccessToken: []
+      responses:
+        '201':
+          description: PM task created
+    get:
+      summary: List PM tasks
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: PM tasks listed
+
+  /mes/pm-tasks/{taskId}/status:
+    patch:
+      summary: Update PM task status
+      security:
+        - BearerAccessToken: []
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: PM task updated
+
+  /mes/material-lots:
+    post:
+      summary: Create material lot
+      security:
+        - BearerAccessToken: []
+      responses:
+        '201':
+          description: Material lot created
+    get:
+      summary: List material lots
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: Material lots listed
+
+  /mes/work-orders/{workOrderId}/lot-consumptions:
+    post:
+      summary: Record lot consumption
+      security:
+        - BearerAccessToken: []
+      responses:
+        '201':
+          description: Lot consumption recorded
+
+  /mes/work-orders/{workOrderId}/genealogy:
+    get:
+      summary: Get work order genealogy
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: Genealogy returned
+
+  /mes/dispatch/board:
+    get:
+      summary: Get dispatch board
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: Dispatch board returned
+
+  /mes/dispatch/work-orders/{workOrderId}/schedule:
+    patch:
+      summary: Update work order schedule fields
+      security:
+        - BearerAccessToken: []
+      parameters:
+        - name: workOrderId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Schedule updated
+
+  /mes/integration-sync:
+    post:
+      summary: Create integration sync job
+      security:
+        - BearerAccessToken: []
+      responses:
+        '201':
+          description: Sync job created
+    get:
+      summary: List integration sync jobs
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: Sync jobs listed
+
+  /mes/integration-sync/reconciliation:
+    get:
+      summary: Get integration reconciliation summary
+      security:
+        - BearerAccessToken: []
+      responses:
+        '200':
+          description: Reconciliation summary
+
+  /mes/integration-sync/{jobId}/retry:
+    patch:
+      summary: Retry integration sync job
+      security:
+        - BearerAccessToken: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Sync job retry accepted

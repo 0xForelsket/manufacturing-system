@@ -115,7 +115,7 @@ describe("Post-R1 skills matrix core", () => {
       .set("Authorization", bearer(operatorAccessToken))
       .send({
         status: "in_progress",
-        note: "Working through checklist now."
+        note: "Working through startup qualification now."
       })
       .expect(200);
 

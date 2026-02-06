@@ -5,7 +5,7 @@ async function login(page: Page, email: string, secret: string): Promise<void> {
   await page.locator("#email").fill(email);
   await page.locator("#secret").fill(secret);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/scan$/);
+  await expect(page).toHaveURL(/\/mes$/);
 }
 
 test("planner grid and changeover setup-loss workspace loads", async ({ page }) => {

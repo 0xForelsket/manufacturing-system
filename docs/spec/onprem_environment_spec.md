@@ -1,35 +1,38 @@
-# On-Prem Environment Specification
+# On-Prem Environment Specification (Standalone MES)
 
 ## Topology
 - Environments: `dev`, `validation`, `prod`
 - Each environment hosts:
   - API deployment (Express)
-  - Worker deployment (BullMQ consumers)
-  - PostgreSQL (HA or managed internal equivalent)
+  - Web deployment (Vite-built static app)
+  - PostgreSQL
   - Redis
   - MinIO
-  - Meilisearch
   - Monitoring stack (Prometheus/Grafana/Loki)
 
 ## Network and Access
-- Internal DNS only; no public ingress
-- TLS everywhere (device -> ingress -> service)
-- Segmented VLANs for user devices and server workloads
-- DB ports restricted to application subnets only
+- Internal DNS only
+- TLS for device and service traffic
+- Segmented VLANs for device and server workloads
+- Database ports restricted to app/network allowlists
 
 ## Identity and Secrets
-- SSO/LDAP integration for named users
-- Badge/PIN for shared device sessions
-- Secrets from internal vault/KMS equivalent
-- Key rotation policy documented and automated
+- Named user identities
+- Shared-device workflow with re-auth for signatures
+- Secrets managed in on-prem vault/KMS
+- Key rotation documented and enforced
 
 ## Backup and Recovery
 - PostgreSQL PITR enabled
-- Nightly MinIO object backup
-- Redis persistence as required for queue durability
-- Quarterly restore drill in validation environment
+- MinIO object backups
+- Redis persistence configured for rate-limit/session resiliency expectations
+- Quarterly restore drill in validation
 
 ## Operational SLOs
 - Business-hours uptime >= 99.9%
 - Critical incident response < 30 minutes
-- Audit log ingestion delay < 60 seconds
+- Audit event availability for review < 60 seconds from write
+
+## Product Scope Guardrail
+- This environment supports MES + Training only.
+- Removed domains (scan/issues/forms/feed/huddle) are not deployed.

@@ -1,36 +1,30 @@
-# R1 Backlog (Execution Order)
+# Standalone MES + Training Backlog (Execution Order)
 
-## Epic 1: Platform Foundation
-- R1-001 Initialize repository structure and TypeScript toolchain
-- R1-002 Stand up local Docker dependencies (Postgres, Redis, MinIO)
-- R1-003 Configure environment management and health checks
+## Epic 1: Foundation and Security
+- MEST-001 Keep auth/session token lifecycle hardened
+- MEST-002 Keep scoped RBAC and line/site scope enforcement
+- MEST-003 Keep immutable audit timeline for regulated actions
 
-## Epic 2: Identity and Authorization
-- R1-010 Add user model and role/scope primitives
-- R1-011 Add shared-device session model (placeholder auth for pilot)
-- R1-012 Enforce permission checks on regulated endpoints
+## Epic 2: Training Core
+- MEST-010 Instruction library list endpoint with line scoping
+- MEST-011 Instruction detail + Part 11-style signature capture
+- MEST-012 Instruction publish workflow with version archive behavior
+- MEST-013 Retraining assignment generation on publish
+- MEST-014 Skills matrix + assignment lifecycle
 
-## Epic 3: Instructions and Scan Context
-- R1-020 Create instruction and instruction version schema
-- R1-021 Implement scan context endpoint
-- R1-022 Implement instruction detail endpoint with published version logic
+## Epic 3: MES Core
+- MEST-020 MES control deck KPIs and dispatch signals
+- MEST-021 Tablet execution workspace
+- MEST-022 Planner grid scheduling/changeover/maintenance workflows
+- MEST-023 Quality, downtime, exception, traceability, and integration sync APIs
 
-## Epic 4: Part 11 Signatures and Audit
-- R1-030 Implement signature capture endpoint with re-auth check
-- R1-031 Implement append-only audit event service
-- R1-032 Implement audit retrieval endpoint with filters
+## Epic 4: Pilot Readiness
+- MEST-030 E2E coverage for MES + Training user journeys
+- MEST-031 Validation evidence refresh for current scope
+- MEST-032 Pilot go/no-go checklist for standalone MES launch
 
-## Epic 5: Issues Thin Slice
-- R1-040 Implement issue create endpoint from scan context
-- R1-041 Queue notification job on issue creation
-
-## Epic 6: Validation and Test
-- R1-050 Add API integration tests for thin slice
-- R1-051 Add validation evidence template references
-- R1-052 Produce R1 demo script and go/no-go checklist
-
-## Definition of Done (per ticket)
-- Code merged with tests
-- Contract docs updated
-- Audit behavior verified where applicable
-- Security and input validation covered
+## Definition of Done
+- Scope remains MES + Training only
+- Tests pass for backend, frontend, and e2e suites
+- API/docs updated for changed contracts
+- Audit and RBAC behavior verified for regulated flows

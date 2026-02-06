@@ -77,6 +77,19 @@ describe("R2 retraining from instruction republish", () => {
 
     expect(instruction.body.publishedVersion.version).toBe(4);
 
+    const instructionList = await request(app)
+      .get("/api/v1/work-instructions")
+      .set("Authorization", bearer(operatorAccessToken))
+      .query({ line: "Line A" })
+      .expect(200);
+
+    expect(
+      instructionList.body.items.some(
+        (item: { instructionId: string; publishedVersion: { version: number } }) =>
+          item.instructionId === instructionId && item.publishedVersion.version === 4
+      )
+    ).toBe(true);
+
     const publishedVersions = await prisma.instructionVersion.findMany({
       where: {
         workInstructionId: instructionId,

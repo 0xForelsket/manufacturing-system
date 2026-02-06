@@ -1,0 +1,37 @@
+$ cd web && bun run build
+$ tsc -b && vite build
+vite v7.3.1 building client environment for production...
+transforming...
+✓ 1997 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                             0.45 kB │ gzip:   0.29 kB
+dist/assets/index-DwYrfW8I.css             70.08 kB │ gzip:  12.47 kB
+dist/assets/plus-GUG0Gyay.js                0.15 kB │ gzip:   0.15 kB
+dist/assets/clock-3-DLAhLZ0f.js             0.17 kB │ gzip:   0.17 kB
+dist/assets/play-CEqOBrrc.js                0.19 kB │ gzip:   0.18 kB
+dist/assets/refresh-cw-BVpVVskW.js          0.32 kB │ gzip:   0.23 kB
+dist/assets/scan-line-BLcBDxkd.js           0.33 kB │ gzip:   0.22 kB
+dist/assets/shield-alert-SabXr6wc.js        0.35 kB │ gzip:   0.26 kB
+dist/assets/clipboard-list-DbrVCnU5.js      0.41 kB │ gzip:   0.26 kB
+dist/assets/not-found-page-BCHvShR7.js      0.59 kB │ gzip:   0.37 kB
+dist/assets/textarea-DuJbAael.js            0.62 kB │ gzip:   0.38 kB
+dist/assets/card-DyfS5-fh.js                1.03 kB │ gzip:   0.41 kB
+dist/assets/table-BEHsLCmT.js               1.19 kB │ gzip:   0.47 kB
+dist/assets/offline-queue-cjQtWJqK.js       1.46 kB │ gzip:   0.66 kB
+dist/assets/useMutation-C6tD6s-J.js         2.21 kB │ gzip:   0.91 kB
+dist/assets/label-BhjNKNHK.js               2.32 kB │ gzip:   1.01 kB
+dist/assets/dialog-DaUUQgPk.js              2.40 kB │ gzip:   0.90 kB
+dist/assets/login-page-DMGTuWmK.js          3.12 kB │ gzip:   1.57 kB
+dist/assets/instruction-page-fjISfn8w.js    5.58 kB │ gzip:   2.26 kB
+dist/assets/feed-page-DcTfiElc.js          10.62 kB │ gzip:   3.72 kB
+dist/assets/huddle-page-BPv4aZAv.js        13.67 kB │ gzip:   3.57 kB
+dist/assets/skills-page-DIURvOht.js        14.31 kB │ gzip:   4.17 kB
+dist/assets/audit-page-LVZwv19C.js         25.86 kB │ gzip:   9.46 kB
+dist/assets/mes-page-y4OM-T0m.js           27.62 kB │ gzip:   6.66 kB
+dist/assets/mes-planner-page-B7b4gioc.js   28.31 kB │ gzip:   7.03 kB
+dist/assets/mes-tablet-page-DbkwH09i.js    29.41 kB │ gzip:   6.36 kB
+dist/assets/scan-page-BiaCLQnK.js          36.83 kB │ gzip:  10.88 kB
+dist/assets/select-CBySz_Ix.js             40.26 kB │ gzip:  14.42 kB
+dist/assets/index-x8WbjRQB.js             475.76 kB │ gzip: 148.67 kB
+✓ built in 3.79s

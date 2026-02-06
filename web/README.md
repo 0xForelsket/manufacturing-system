@@ -1,13 +1,22 @@
-# R1 Frontend (web)
+# MES + Training Frontend (`web/`)
 
-Tablet-first React frontend for the R1 thin slice.
+React application for the standalone MES product.
+
+## Scope
+- MES control deck (`/mes`)
+- MES planner (`/mes/planner`)
+- MES tablet execution (`/mes/tablet`)
+- Training hub (`/training`)
+  - Skills matrix + assignments (`/training/skills`)
+  - Instruction detail/signature/publish (`/training/instructions/:instructionId`)
+- Audit timeline (`/audit`)
 
 ## Stack
 - Bun
 - React + TypeScript + Vite
-- shadcn/ui + Tailwind v4
 - React Router
 - TanStack Query
+- shadcn/ui + Tailwind
 
 ## Run
 
@@ -25,13 +34,6 @@ bun run lint
 bun run build
 ```
 
-## Covered workflows
-- Login (with lockout/rate-limit error handling)
-- Scan context lookup
-- Camera QR scan with manual fallback
-- Instruction detail and e-signature capture
-- Issue creation + supervisor assignment/resolve controls
-- Checklist execution and submission from scan context
-- Offline queue and sync for issue/form submissions
-- Factory feed compose + stream
-- Supervisor audit filtering and CSV export
+## Notes
+- Post-login default route is `/mes`.
+- Navigation is intentionally limited to MES + Training + Audit.

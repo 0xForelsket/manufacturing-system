@@ -1,61 +1,60 @@
-# R1 Demo Script and Go/No-Go Checklist
+# Standalone MES + Training Pilot Demo and Go/No-Go
 
 ## Demo Objective
-Demonstrate the regulated thin slice from operator and supervisor perspectives with traceability.
+Demonstrate operator, planner, and supervisor flows in the standalone MES app with Training controls.
 
-## Demo Preconditions
-- Local dependencies running: Postgres, Redis, MinIO
-- DB migrated and seeded
-- API running
-- Optional worker running for notification processing
+## Preconditions
+- Postgres, Redis, MinIO running
+- Migrations applied and seed loaded
+- API + web apps running
 
 ## Demo Script
 
-### Step 0: Authenticate and obtain access token
-- Call `POST /api/v1/auth/login` with operator credentials.
-- Expected: access token + refresh token + session id returned.
+### Step 1: Login and land on MES
+- Call `POST /api/v1/auth/login`.
+- Open web app and verify post-login route is `/mes`.
 
-### Step 1: Operator scans in-scope asset
-- Call `GET /api/v1/scan/machine/M-100` with operator bearer token.
-- Expected: 200 response with asset context and current instruction.
+### Step 2: MES control deck workflow
+- Load KPI + dispatch data on `/mes`.
+- Verify line scope filtering.
 
-### Step 2: Operator opens instruction details
-- Call `GET /api/v1/work-instructions/:instructionId`.
-- Expected: published version and signature requirement returned.
+### Step 3: MES tablet execution
+- Open `/mes/tablet` and run an execution action (event/status change).
+- Verify action persists and appears in current session data.
 
-### Step 3: Operator signs instruction acknowledgment
-- Call `POST /api/v1/work-instructions/:instructionId/signatures` with valid credential.
-- Expected: signature created, with version and timestamp.
+### Step 4: MES planner workflow
+- Open `/mes/planner`.
+- Verify scheduling/changeover/maintenance data load and planner actions succeed.
 
-### Step 4: Operator creates issue
-- Call `POST /api/v1/issues` with machine/category/priority/title/description.
-- Expected: issue created and `notificationQueued=true`.
+### Step 5: Training instruction sign-off
+- Open `/training`, select an instruction, sign published version.
+- Verify signature record creation.
 
-### Step 5: Supervisor reviews audit trail
-- Call `GET /api/v1/audit-events` for work instruction and issue entities.
-- Expected: includes `signature.created`, `issue.created`, and `issue.notification_enqueued`.
+### Step 6: Training publish + retraining
+- Publish a new instruction version with retraining enabled.
+- Verify retraining assignments are created.
 
-### Step 6: Negative access checks
-- Missing auth header on protected route -> `401`.
-- Out-of-scope user scan for `M-100` -> `403`.
-- Operator access to audit endpoint -> `403`.
+### Step 7: Skills matrix progression
+- Open `/training/skills`.
+- Verify assignment status progression and matrix updates.
 
-## R1 Go/No-Go Checklist
+### Step 8: Audit verification
+- Query `GET /api/v1/audit-events` for instruction/skill/mes entities.
+- Verify immutable records for signature, publish, retraining, and MES actions.
+
+## Go/No-Go Checklist
 
 | Category | Check | Result (Pass/Fail) | Evidence |
 |---|---|---|---|
-| Compliance | Part 11 validation artifacts completed and QA approved |  |  |
-| Compliance | Signature records include required metadata |  |  |
-| Compliance | Audit trail available and immutable for regulated actions |  |  |
-| Security | Auth required for protected endpoints |  |  |
-| Security | RBAC and scope checks enforced |  |  |
-| Reliability | Notification enqueue path functional (memory in test, redis in runtime) |  |  |
-| Reliability | Build and test suite passing |  |  |
-| Operations | Redis/MinIO/Postgres dependency health verified |  |  |
-| Adoption | Pilot users can complete core thin-slice workflows |  |  |
+| Scope | Only MES + Training routes and UI modules are present |  |  |
+| Security | Auth/session/RBAC/line-scope enforcement behaves correctly |  |  |
+| Compliance | Signature and audit controls work for training flows |  |  |
+| Operations | MES control deck/planner/tablet flows operate on seeded data |  |  |
+| Quality | Required test/build/lint/e2e commands pass |  |  |
+| Readiness | Pilot users can complete end-to-end MES + Training workflows |  |  |
 
 ## Decision
 - Go / No-Go:
 - Decision Date:
 - Decision Owners:
-- Required follow-up actions:
+- Follow-up actions:

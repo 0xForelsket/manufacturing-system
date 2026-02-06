@@ -1,0 +1,56 @@
+$ playwright test
+[2m[WebServer] [22m[0m[2m[35m$[0m [2m[1mtsx prisma/run-seed.ts[0m
+[2m[WebServer] [22m(node:66637) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+[2m[WebServer] [22m(node:66648) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+[2m[WebServer] [22m(node:66648) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+[2m[WebServer] [22mfile:///home/sdhui/projects/manufacturing-system/node_modules/zod/v3/types.js:39
+[2m[WebServer] [22m                const error = new ZodError(ctx.common.issues);
+[2m[WebServer] [22m                              ^
+[2m[WebServer] [22m
+[2m[WebServer] [22mZodError: [
+[2m[WebServer] [22m  {
+[2m[WebServer] [22m    "code": "invalid_type",
+[2m[WebServer] [22m    "expected": "string",
+[2m[WebServer] [22m    "received": "undefined",
+[2m[WebServer] [22m    "path": [
+[2m[WebServer] [22m      "DATABASE_URL"
+[2m[WebServer] [22m    ],
+[2m[WebServer] [22m    "message": "Required"
+[2m[WebServer] [22m  }
+[2m[WebServer] [22m]
+[2m[WebServer] [22m    at get error [90m(file:///home/sdhui/projects/manufacturing-system/[39mnode_modules/[4mzod[24m/v3/types.js:39:31[90m)[39m
+[2m[WebServer] [22m    at ZodObject.parse [90m(file:///home/sdhui/projects/manufacturing-system/[39mnode_modules/[4mzod[24m/v3/types.js:114:22[90m)[39m
+[2m[WebServer] [22m    at <anonymous> [90m(/home/sdhui/projects/manufacturing-system/[39msrc/config.ts:35:30[90m)[39m
+[2m[WebServer] [22m[90m    at ModuleJob.run (node:internal/modules/esm/module_job:345:25)[39m
+[2m[WebServer] [22m[90m    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:665:26)[39m
+[2m[WebServer] [22m[90m    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)[39m {
+[2m[WebServer] [22m  issues: [
+[2m[WebServer] [22m    {
+[2m[WebServer] [22m      code: [32m'invalid_type'[39m,
+[2m[WebServer] [22m      expected: [32m'string'[39m,
+[2m[WebServer] [22m      received: [32m'undefined'[39m,
+[2m[WebServer] [22m      path: [ [32m'DATABASE_URL'[39m ],
+[2m[WebServer] [22m      message: [32m'Required'[39m
+[2m[WebServer] [22m    }
+[2m[WebServer] [22m  ],
+[2m[WebServer] [22m  addIssue: [36m[Function (anonymous)][39m,
+[2m[WebServer] [22m  addIssues: [36m[Function (anonymous)][39m,
+[2m[WebServer] [22m  errors: [
+[2m[WebServer] [22m    {
+[2m[WebServer] [22m      code: [32m'invalid_type'[39m,
+[2m[WebServer] [22m      expected: [32m'string'[39m,
+[2m[WebServer] [22m      received: [32m'undefined'[39m,
+[2m[WebServer] [22m      path: [ [32m'DATABASE_URL'[39m ],
+[2m[WebServer] [22m      message: [32m'Required'[39m
+[2m[WebServer] [22m    }
+[2m[WebServer] [22m  ]
+[2m[WebServer] [22m}
+[2m[WebServer] [22m
+[2m[WebServer] [22mNode.js v22.20.0
+[2m[WebServer] [22m[0m[31merror[0m[2m:[0m script [1m"db:seed"[0m exited with code 1[0m
+Error: Process from config.webServer was not able to start. Exit code: 1
+
+error: script "test:e2e" exited with code 1
