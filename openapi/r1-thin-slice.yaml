@@ -158,6 +158,9 @@ components:
               type: string
               format: date-time
               nullable: true
+            changeSummary:
+              type: string
+              nullable: true
 
     WorkInstructionListResponse:
       type: object
@@ -188,6 +191,9 @@ components:
             publishedAt:
               type: string
               format: date-time
+            changeSummary:
+              type: string
+              nullable: true
         signatureRequirement:
           type: object
           required: [required, meaning]
@@ -215,9 +221,88 @@ components:
           type: string
           format: date-time
 
+    WorkInstructionVersionListResponse:
+      type: object
+      required: [instructionId, line, items]
+      properties:
+        instructionId:
+          type: string
+        line:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            required: [version, status, createdAt, changeSummary]
+            properties:
+              version:
+                type: integer
+              status:
+                type: string
+              publishedAt:
+                type: string
+                format: date-time
+                nullable: true
+              createdAt:
+                type: string
+                format: date-time
+              changeSummary:
+                type: string
+                nullable: true
+
+    WorkInstructionDiffResponse:
+      type: object
+      required: [instructionId, baseVersion, targetVersion, summary, changes]
+      properties:
+        instructionId:
+          type: string
+        baseVersion:
+          type: object
+          required: [version, status]
+          properties:
+            version:
+              type: integer
+            status:
+              type: string
+            publishedAt:
+              type: string
+              format: date-time
+              nullable: true
+        targetVersion:
+          type: object
+          required: [version, status]
+          properties:
+            version:
+              type: integer
+            status:
+              type: string
+            publishedAt:
+              type: string
+              format: date-time
+              nullable: true
+        summary:
+          type: object
+          required: [changedPaths]
+          properties:
+            changedPaths:
+              type: integer
+        changes:
+          type: array
+          items:
+            type: object
+            required: [path, type, before, after]
+            properties:
+              path:
+                type: string
+              type:
+                type: string
+                enum: [added, removed, changed]
+              before: {}
+              after: {}
+
     WorkInstructionPublishResponse:
       type: object
-      required: [instructionId, versionId, version, publishedAt, archivedVersions, retraining]
+      required: [instructionId, versionId, version, publishedAt, archivedVersions, changeSummary, diffSummary, retraining]
       properties:
         instructionId:
           type: string
@@ -230,6 +315,20 @@ components:
           format: date-time
         archivedVersions:
           type: integer
+        changeSummary:
+          type: string
+          nullable: true
+        diffSummary:
+          type: object
+          required: [baseVersion, targetVersion, changedPaths]
+          properties:
+            baseVersion:
+              type: integer
+              nullable: true
+            targetVersion:
+              type: integer
+            changedPaths:
+              type: integer
         retraining:
           type: object
           required: [enabled, dueAt, assignmentsCreated, skillId]
@@ -734,6 +833,47 @@ components:
           items:
             $ref: '#/components/schemas/MesDispatchWorkOrderItem'
 
+    MesDispatchBulkScheduleResponse:
+      type: object
+      required: [line, dryRun, summary, results]
+      properties:
+        line:
+          type: string
+        dryRun:
+          type: boolean
+        summary:
+          type: object
+          required: [total, success, failed]
+          properties:
+            total:
+              type: integer
+            success:
+              type: integer
+            failed:
+              type: integer
+        results:
+          type: array
+          items:
+            type: object
+            required: [workOrderId, success, dryRun]
+            properties:
+              workOrderId:
+                type: string
+              success:
+                type: boolean
+              dryRun:
+                type: boolean
+              error:
+                type: object
+                nullable: true
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+              workOrder:
+                $ref: '#/components/schemas/MesWorkOrderItem'
+
     MesExceptionItem:
       type: object
       required:
@@ -807,6 +947,21 @@ components:
           format: date-time
         raisedBy:
           $ref: '#/components/schemas/UserSummary'
+        ownerUserId:
+          type: string
+          nullable: true
+        owner:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+          nullable: true
+        snoozedUntil:
+          type: string
+          format: date-time
+          nullable: true
+        snoozeReason:
+          type: string
+          nullable: true
         acknowledgedBy:
           type: object
           allOf:
@@ -826,6 +981,43 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MesExceptionItem'
+
+    MesExceptionBulkResponse:
+      type: object
+      required: [line, summary, results]
+      properties:
+        line:
+          type: string
+        summary:
+          type: object
+          required: [total, success, failed]
+          properties:
+            total:
+              type: integer
+            success:
+              type: integer
+            failed:
+              type: integer
+        results:
+          type: array
+          items:
+            type: object
+            required: [exceptionId, success]
+            properties:
+              exceptionId:
+                type: string
+              success:
+                type: boolean
+              error:
+                type: object
+                nullable: true
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+              exception:
+                $ref: '#/components/schemas/MesExceptionItem'
 
     MesExceptionEscalationPolicy:
       type: object
@@ -993,6 +1185,9 @@ components:
               type: string
             severity:
               type: string
+            createdAt:
+              type: string
+              format: date-time
 
     MesShiftHandoverItem:
       type: object
@@ -1025,6 +1220,9 @@ components:
           type: string
           format: date-time
         summary:
+          type: string
+          nullable: true
+        sourceTemplateId:
           type: string
           nullable: true
         signedOffAt:
@@ -1069,6 +1267,235 @@ components:
           allOf:
             - $ref: '#/components/schemas/MesShiftHandoverItem'
           nullable: true
+
+    MesShiftHandoverTemplateEntry:
+      type: object
+      required: [category, priority, title, details]
+      properties:
+        category:
+          type: string
+        priority:
+          type: string
+          enum: [low, medium, high, critical]
+        title:
+          type: string
+        details:
+          type: string
+          nullable: true
+
+    MesShiftHandoverTemplateItem:
+      type: object
+      required: [templateId, line, name, shiftCode, durationMinutes, entryTemplates, createdAt, updatedAt, createdBy]
+      properties:
+        templateId:
+          type: string
+        line:
+          type: string
+        name:
+          type: string
+        shiftCode:
+          type: string
+          enum: [A, B, C]
+        durationMinutes:
+          type: integer
+        summaryTemplate:
+          type: string
+          nullable: true
+        entryTemplates:
+          type: array
+          items:
+            $ref: '#/components/schemas/MesShiftHandoverTemplateEntry'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        createdBy:
+          $ref: '#/components/schemas/UserSummary'
+        updatedBy:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+          nullable: true
+
+    MesShiftHandoverTemplateListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MesShiftHandoverTemplateItem'
+
+    MesPlannerTemplateItem:
+      type: object
+      required: [templateId, line, name, scheduleDefaults, createdAt, updatedAt, createdBy]
+      properties:
+        templateId:
+          type: string
+        line:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        scheduleDefaults: {}
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        createdBy:
+          $ref: '#/components/schemas/UserSummary'
+        updatedBy:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+          nullable: true
+
+    MesPlannerTemplateListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MesPlannerTemplateItem'
+
+    MesPreferenceItem:
+      type: object
+      required: [preferenceId, line, namespace, payload, createdAt, updatedAt]
+      properties:
+        preferenceId:
+          type: string
+        line:
+          type: string
+        namespace:
+          type: string
+        payload: {}
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    MesPreferenceResponse:
+      type: object
+      required: [line, namespace, preference, payload]
+      properties:
+        line:
+          type: string
+        namespace:
+          type: string
+        preference:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/MesPreferenceItem'
+          nullable: true
+        payload: {}
+
+    MesHandoverPrintSummaryResponse:
+      type: object
+      required: [handover, summary, printable]
+      properties:
+        handover:
+          $ref: '#/components/schemas/MesShiftHandoverItem'
+        summary:
+          type: object
+          required: [generatedAt, totalEntries, unresolvedEntries, carriedForwardEntries, unresolvedExceptions]
+          properties:
+            generatedAt:
+              type: string
+              format: date-time
+            totalEntries:
+              type: integer
+            unresolvedEntries:
+              type: integer
+            carriedForwardEntries:
+              type: integer
+            unresolvedExceptions:
+              type: array
+              items:
+                type: object
+                required: [entryId, exceptionId, title, severity, status, ageMinutes]
+                properties:
+                  entryId:
+                    type: string
+                  exceptionId:
+                    type: string
+                    nullable: true
+                  title:
+                    type: string
+                  severity:
+                    type: string
+                  status:
+                    type: string
+                  ageMinutes:
+                    type: integer
+        printable:
+          type: object
+          required: [title, line, shiftCode, startedAt, endedAt, signedOffAt]
+          properties:
+            title:
+              type: string
+            line:
+              type: string
+            shiftCode:
+              type: string
+            startedAt:
+              type: string
+              format: date-time
+            endedAt:
+              type: string
+              format: date-time
+            signedOffAt:
+              type: string
+              format: date-time
+              nullable: true
+
+    MesMyWorkResponse:
+      type: object
+      required: [line, generatedAt, dueWindowDays, summary, exceptions, retrainingDueSoon, assignedOperations, pendingHandovers]
+      properties:
+        line:
+          type: string
+        generatedAt:
+          type: string
+          format: date-time
+        dueWindowDays:
+          type: integer
+        summary:
+          type: object
+          required: [exceptions, retrainingDueSoon, assignedOperations, pendingHandovers]
+          properties:
+            exceptions:
+              type: integer
+            retrainingDueSoon:
+              type: integer
+            assignedOperations:
+              type: integer
+            pendingHandovers:
+              type: integer
+        exceptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MesExceptionItem'
+        retrainingDueSoon:
+          type: array
+          items:
+            type: object
+        assignedOperations:
+          type: array
+          items:
+            type: object
+        pendingHandovers:
+          type: array
+          items:
+            $ref: '#/components/schemas/MesShiftHandoverItem'
 
     MesChangeoverRunStatus:
       type: string
@@ -1667,6 +2094,57 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /work-instructions/{instructionId}/versions:
+    get:
+      summary: List instruction versions
+      parameters:
+        - name: instructionId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Version list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkInstructionVersionListResponse'
+
+  /work-instructions/{instructionId}/versions/{version}/diff:
+    get:
+      summary: Diff selected instruction version against a base version
+      parameters:
+        - name: instructionId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: baseVersion
+          in: query
+          schema:
+            type: string
+            description: '"previous" or specific version number as string'
+      responses:
+        '200':
+          description: Version diff
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkInstructionDiffResponse'
+
   /work-instructions/{instructionId}/signatures:
     post:
       summary: Create instruction signature with re-authentication
@@ -1732,6 +2210,8 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 365
+                changeSummary:
+                  type: string
       responses:
         '201':
           description: Published
@@ -1799,6 +2279,21 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/SkillAssignmentStatus'
+        - name: dueBefore
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: dueAfter
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [createdAt, dueAt]
         - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
@@ -2143,6 +2638,199 @@ paths:
               schema:
                 $ref: '#/components/schemas/MesWorkOrderItem'
 
+  /mes/dispatch/work-orders/bulk-schedule:
+    post:
+      summary: Bulk update dispatch schedule fields with optional dry run
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [line, dryRun, items]
+              properties:
+                line:
+                  type: string
+                dryRun:
+                  type: boolean
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [workOrderId]
+                    properties:
+                      workOrderId:
+                        type: string
+                      machineId:
+                        type: string
+                        nullable: true
+                      scheduledStartAt:
+                        type: string
+                        format: date-time
+                        nullable: true
+                      priority:
+                        type: integer
+                        minimum: 1
+                        maximum: 5
+                      plannedDurationMinutes:
+                        type: integer
+                        minimum: 5
+                        maximum: 1440
+                        nullable: true
+                      dueAt:
+                        type: string
+                        format: date-time
+                        nullable: true
+                      schedulerNote:
+                        type: string
+                        nullable: true
+      responses:
+        '200':
+          description: Bulk schedule result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesDispatchBulkScheduleResponse'
+
+  /mes/planner/templates:
+    get:
+      summary: List planner templates
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Planner template list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesPlannerTemplateListResponse'
+    post:
+      summary: Create planner template
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [line, name, scheduleDefaults]
+              properties:
+                line:
+                  type: string
+                name:
+                  type: string
+                description:
+                  type: string
+                scheduleDefaults: {}
+      responses:
+        '201':
+          description: Planner template created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesPlannerTemplateItem'
+
+  /mes/planner/templates/{templateId}:
+    patch:
+      summary: Update planner template
+      parameters:
+        - name: templateId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                  nullable: true
+                scheduleDefaults: {}
+      responses:
+        '200':
+          description: Planner template updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesPlannerTemplateItem'
+    delete:
+      summary: Delete planner template
+      parameters:
+        - name: templateId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Planner template deleted
+
+  /mes/preferences:
+    get:
+      summary: Read user MES preference payload
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: namespace
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Preference payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesPreferenceResponse'
+    put:
+      summary: Upsert user MES preference payload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [line, namespace, payload]
+              properties:
+                line:
+                  type: string
+                namespace:
+                  type: string
+                payload: {}
+      responses:
+        '200':
+          description: Preference upserted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesPreferenceItem'
+
+  /mes/my-work:
+    get:
+      summary: Read role-scoped personal MES task queue
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: dueWindowDays
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 30
+      responses:
+        '200':
+          description: My work response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesMyWorkResponse'
+
   /mes/exceptions:
     get:
       summary: List MES exceptions
@@ -2161,6 +2849,23 @@ paths:
           in: query
           schema:
             type: string
+        - name: ownerUserId
+          in: query
+          schema:
+            type: string
+        - name: includeSnoozed
+          in: query
+          schema:
+            type: boolean
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [createdAt, updatedAt, severity, ackDueAt, resolveDueAt]
         - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
@@ -2255,6 +2960,123 @@ paths:
               schema:
                 $ref: '#/components/schemas/MesExceptionItem'
 
+  /mes/exceptions/{exceptionId}/owner:
+    patch:
+      summary: Assign or clear exception owner
+      parameters:
+        - name: exceptionId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ownerUserId]
+              properties:
+                ownerUserId:
+                  type: string
+                  nullable: true
+      responses:
+        '200':
+          description: Exception owner updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesExceptionItem'
+
+  /mes/exceptions/{exceptionId}/snooze:
+    patch:
+      summary: Snooze exception until next shift or clear snooze state
+      parameters:
+        - name: exceptionId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                snoozedUntil:
+                  type: string
+                  format: date-time
+                snoozeReason:
+                  type: string
+                toNextShift:
+                  type: boolean
+                clear:
+                  type: boolean
+      responses:
+        '200':
+          description: Exception snooze updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesExceptionItem'
+
+  /mes/exceptions/bulk/acknowledge:
+    post:
+      summary: Bulk acknowledge exceptions with per-item result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [line, exceptionIds]
+              properties:
+                line:
+                  type: string
+                exceptionIds:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                acknowledgementNote:
+                  type: string
+      responses:
+        '200':
+          description: Bulk acknowledge result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesExceptionBulkResponse'
+
+  /mes/exceptions/bulk/resolve:
+    post:
+      summary: Bulk resolve exceptions with per-item result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [line, exceptionIds, resolutionNote]
+              properties:
+                line:
+                  type: string
+                exceptionIds:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                resolutionNote:
+                  type: string
+      responses:
+        '200':
+          description: Bulk resolve result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesExceptionBulkResponse'
+
   /mes/exception-escalation-policy:
     get:
       summary: Read line escalation policy
@@ -2330,6 +3152,113 @@ paths:
               schema:
                 $ref: '#/components/schemas/MesExceptionEscalationListResponse'
 
+  /mes/handovers/templates:
+    get:
+      summary: List handover templates for a line
+      parameters:
+        - $ref: '#/components/parameters/LineParam'
+        - name: shiftCode
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [A, B, C]
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Handover template list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesShiftHandoverTemplateListResponse'
+    post:
+      summary: Create handover template
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [line, name, shiftCode, durationMinutes]
+              properties:
+                line:
+                  type: string
+                name:
+                  type: string
+                shiftCode:
+                  type: string
+                  enum: [A, B, C]
+                durationMinutes:
+                  type: integer
+                  minimum: 60
+                  maximum: 720
+                summaryTemplate:
+                  type: string
+                entryTemplates:
+                  type: array
+                  maxItems: 50
+                  items:
+                    $ref: '#/components/schemas/MesShiftHandoverTemplateEntry'
+      responses:
+        '201':
+          description: Handover template created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesShiftHandoverTemplateItem'
+
+  /mes/handovers/templates/{templateId}:
+    patch:
+      summary: Update handover template
+      parameters:
+        - name: templateId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                shiftCode:
+                  type: string
+                  enum: [A, B, C]
+                durationMinutes:
+                  type: integer
+                  minimum: 60
+                  maximum: 720
+                summaryTemplate:
+                  type: string
+                  nullable: true
+                entryTemplates:
+                  type: array
+                  maxItems: 50
+                  items:
+                    $ref: '#/components/schemas/MesShiftHandoverTemplateEntry'
+      responses:
+        '200':
+          description: Handover template updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesShiftHandoverTemplateItem'
+    delete:
+      summary: Delete handover template
+      parameters:
+        - name: templateId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Handover template deleted
+
   /mes/handovers:
     get:
       summary: List shift handovers for a line
@@ -2356,20 +3285,25 @@ paths:
           application/json:
             schema:
               type: object
-              required: [line, shiftCode, startedAt, endedAt]
+              required: [line]
               properties:
                 line:
                   type: string
                 shiftCode:
                   type: string
                   enum: [A, B, C]
+                  description: Required when templateId is omitted.
                 startedAt:
                   type: string
                   format: date-time
+                  description: Defaults to current time.
                 endedAt:
                   type: string
                   format: date-time
+                  description: Required when templateId is omitted; derived from template duration when provided.
                 summary:
+                  type: string
+                templateId:
                   type: string
       responses:
         '201':
@@ -2408,6 +3342,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MesShiftHandoverItem'
+
+  /mes/handovers/{handoverId}/print-summary:
+    get:
+      summary: Get print-friendly handover summary payload
+      parameters:
+        - name: handoverId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Handover print summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MesHandoverPrintSummaryResponse'
 
   /mes/handovers/{handoverId}/entries:
     post:

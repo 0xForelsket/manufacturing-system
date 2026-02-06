@@ -1,12 +1,18 @@
 import { useMemo, useState, type FormEvent, type ReactElement } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CheckCircle2, KeyRound, ShieldAlert } from "lucide-react";
 import { useAuth } from "@/app/auth-context";
 import { isApiRequestError } from "@/lib/api-error";
-import type { SignatureCreateResponse, WorkInstructionPublishResponse, WorkInstructionResponse } from "@/lib/api-types";
+import type {
+  SignatureCreateResponse,
+  WorkInstructionDiffResponse,
+  WorkInstructionPublishResponse,
+  WorkInstructionResponse,
+  WorkInstructionVersionListResponse
+} from "@/lib/api-types";
 import { hasSessionPermission } from "@/lib/permissions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -70,6 +76,7 @@ export function InstructionPage(): ReactElement {
   const { instructionId } = useParams<{ instructionId: string }>();
   const { apiFetch, deviceId, session } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const canManageInstructions = useMemo(() => hasSessionPermission(session, "work_instruction:manage"), [session]);
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -78,8 +85,10 @@ export function InstructionPage(): ReactElement {
   const [signatureResult, setSignatureResult] = useState<SignatureCreateResponse | null>(null);
   const [publishContent, setPublishContent] = useState("");
   const [publishDueInDays, setPublishDueInDays] = useState("14");
+  const [publishChangeSummary, setPublishChangeSummary] = useState("");
   const [assignRetraining, setAssignRetraining] = useState(true);
   const [publishResult, setPublishResult] = useState<WorkInstructionPublishResponse | null>(null);
+  const [selectedDiffVersion, setSelectedDiffVersion] = useState("");
 
   const instructionQuery = useQuery({
     queryKey: ["instruction", instructionId],
@@ -128,17 +137,24 @@ export function InstructionPage(): ReactElement {
   });
 
   const publishMutation = useMutation({
-    mutationFn: (payload: { content: unknown; dueInDays: number; assignRetraining: boolean }) =>
+    mutationFn: (payload: { content: unknown; dueInDays: number; assignRetraining: boolean; changeSummary?: string }) =>
       apiFetch<WorkInstructionPublishResponse>(`/work-instructions/${instructionId ?? ""}/publish`, {
         method: "POST",
         body: payload
       }),
     onSuccess: (result) => {
       setPublishResult(result);
+      setPublishChangeSummary("");
       toast.success("Instruction published", {
         description: `Published version ${result.version}.`
       });
       void instructionQuery.refetch();
+      void queryClient.invalidateQueries({
+        queryKey: ["instruction-versions", instructionId]
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["instruction-version-diff", instructionId]
+      });
     },
     onError: (error) => {
       if (isApiRequestError(error)) {
@@ -157,6 +173,23 @@ export function InstructionPage(): ReactElement {
 
     return formatInstructionContent(instructionQuery.data.publishedVersion.content);
   }, [instructionQuery.data]);
+
+  const versionsQuery = useQuery({
+    queryKey: ["instruction-versions", instructionId],
+    enabled: Boolean(instructionId),
+    queryFn: () =>
+      apiFetch<WorkInstructionVersionListResponse>(`/work-instructions/${instructionId ?? ""}/versions?limit=25`)
+  });
+
+  const activeDiffVersion = selectedDiffVersion || String(versionsQuery.data?.items[0]?.version ?? "");
+  const diffQuery = useQuery({
+    queryKey: ["instruction-version-diff", instructionId, activeDiffVersion],
+    enabled: Boolean(instructionId) && activeDiffVersion.length > 0,
+    queryFn: () =>
+      apiFetch<WorkInstructionDiffResponse>(
+        `/work-instructions/${instructionId ?? ""}/versions/${activeDiffVersion}/diff?baseVersion=previous`
+      )
+  });
 
   async function handleSignSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -194,7 +227,8 @@ export function InstructionPage(): ReactElement {
     await publishMutation.mutateAsync({
       content,
       dueInDays,
-      assignRetraining
+      assignRetraining,
+      changeSummary: publishChangeSummary.trim() || undefined
     });
   }
 
@@ -261,6 +295,9 @@ export function InstructionPage(): ReactElement {
             </Badge>
           </div>
           <CardDescription className="pt-2">Machine: {instruction.machineId}</CardDescription>
+          {instruction.publishedVersion.changeSummary ? (
+            <p className="text-xs text-zinc-600">Latest change summary: {instruction.publishedVersion.changeSummary}</p>
+          ) : null}
         </CardHeader>
         <CardContent>
           <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-zinc-900 md:p-5">
@@ -334,6 +371,61 @@ export function InstructionPage(): ReactElement {
         </CardFooter>
       </Card>
 
+      <Card>
+        <CardHeader>
+          <h2 className="text-lg font-semibold text-zinc-900">Version Timeline And Diff</h2>
+          <CardDescription>Compare a selected version against the previous published revision.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {versionsQuery.isLoading ? <Skeleton className="h-24 w-full" /> : null}
+
+          <div className="space-y-2">
+            {(versionsQuery.data?.items ?? []).map((version) => (
+              <button
+                key={version.version}
+                type="button"
+                className={`w-full rounded-md border p-3 text-left ${
+                  String(version.version) === activeDiffVersion
+                    ? "border-zinc-900 bg-zinc-100"
+                    : "border-zinc-200 bg-white"
+                }`}
+                onClick={() => setSelectedDiffVersion(String(version.version))}
+              >
+                <p className="text-sm font-medium text-zinc-900">
+                  v{version.version} · {version.status}
+                </p>
+                <p className="mt-1 text-xs text-zinc-600">
+                  Created {dayjs(version.createdAt).format("MMM D, YYYY h:mm A")}
+                  {version.publishedAt ? ` · Published ${dayjs(version.publishedAt).format("MMM D, YYYY h:mm A")}` : ""}
+                </p>
+                {version.changeSummary ? (
+                  <p className="mt-1 text-xs text-zinc-700">Change summary: {version.changeSummary}</p>
+                ) : null}
+              </button>
+            ))}
+          </div>
+
+          {diffQuery.data ? (
+            <div className="rounded-md border border-zinc-200 bg-zinc-50 p-3">
+              <p className="text-sm font-medium text-zinc-900">
+                Diff v{diffQuery.data.baseVersion.version} → v{diffQuery.data.targetVersion.version}
+              </p>
+              <p className="mt-1 text-xs text-zinc-600">{diffQuery.data.summary.changedPaths} changed paths</p>
+              <div className="mt-2 space-y-1">
+                {diffQuery.data.changes.slice(0, 20).map((change) => (
+                  <p key={`${change.path}-${change.type}`} className="font-mono text-xs text-zinc-700">
+                    {change.type.toUpperCase()} · {change.path}
+                  </p>
+                ))}
+                {diffQuery.data.changes.length > 20 ? (
+                  <p className="text-xs text-zinc-500">Showing first 20 changes.</p>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+
       {canManageInstructions ? (
         <Card>
           <CardHeader>
@@ -349,6 +441,17 @@ export function InstructionPage(): ReactElement {
                   rows={12}
                   value={normalizedPublishContent}
                   onChange={(event) => setPublishContent(event.target.value)}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="publish-change-summary">What changed</Label>
+                <Textarea
+                  id="publish-change-summary"
+                  rows={3}
+                  value={publishChangeSummary}
+                  onChange={(event) => setPublishChangeSummary(event.target.value)}
+                  placeholder="Summarize what changed in this revision."
                 />
               </div>
 
@@ -398,6 +501,8 @@ export function InstructionPage(): ReactElement {
           <AlertTitle>Revision published</AlertTitle>
           <AlertDescription>
             Version {publishResult.version} published at {dayjs(publishResult.publishedAt).format("MMM D, YYYY h:mm A")}.
+            {" "}Changed paths: {publishResult.diffSummary.changedPaths}.
+            {publishResult.changeSummary ? ` Summary: ${publishResult.changeSummary}` : ""}
           </AlertDescription>
         </Alert>
       ) : null}

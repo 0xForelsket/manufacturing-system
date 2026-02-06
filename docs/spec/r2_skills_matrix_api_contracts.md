@@ -69,6 +69,9 @@ Default role mapping:
   - `line` (required)
   - `userId` (optional)
   - `status` (optional): `assigned | in_progress | completed`
+  - `dueBefore` (optional, ISO datetime)
+  - `dueAfter` (optional, ISO datetime)
+  - `sort` (optional): `createdAt | dueAt` (default `createdAt`)
   - `limit` (optional, default 100, max 200)
 - Behavior:
   - Non-managers can only view their own assignments.

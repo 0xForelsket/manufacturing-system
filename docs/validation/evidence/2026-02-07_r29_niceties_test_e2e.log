@@ -1,0 +1,37 @@
+$ playwright test
+[2m[WebServer] [22m[0m[2m[35m$[0m [2m[1mtsx prisma/run-seed.ts[0m
+[2m[WebServer] [22m(node:79831) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+[2m[WebServer] [22m(node:79842) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+[2m[WebServer] [22m(node:79842) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+[2m[WebServer] [22m[0m[2m[35m$[0m [2m[1mtsx watch src/server.ts[0m
+[2m[WebServer] [22m(node:79880) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+[2m[WebServer] [22m(node:79891) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+[2m[WebServer] [22m(node:79891) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+[2m[WebServer] [22m[0m[2m[35m$[0m [2m[1mcd web && bun run dev --host 127.0.0.1 --port 4173[0m
+[2m[WebServer] [22m[0m[2m[35m$[0m [2m[1mvite --host "127.0.0.1" --port "4173"[0m
+[2m[WebServer] [22m(node:79917) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 9 tests using 1 worker
+
+(node:79936) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:79936) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/e2e/r2-mes-kpi.spec.ts:11:1 › mes control deck loads kpi cards and applies machine filter (2.1s)
+  ✓  2 tests/e2e/r25-mes-tablet.spec.ts:11:1 › mes tablet mode loads line execution workspace (2.0s)
+  ✓  3 tests/e2e/r27-planner-grid.spec.ts:11:1 › planner grid and changeover setup-loss workspace loads (2.0s)
+  ✓  4 tests/e2e/r28-exception-escalation.spec.ts:11:1 › planner escalation policy controls and MES SLA badges are visible (3.0s)
+  ✓  5 tests/e2e/r28-handover-logbook.spec.ts:11:1 › planner handover logbook supports draft, entry, and signoff (2.9s)
+  ✓  6 tests/e2e/r29-mes-niceties.spec.ts:11:1 › mes control deck shows my tasks panel and exception niceties (1.6s)
+  ✓  7 tests/e2e/r29-planner-niceties.spec.ts:11:1 › planner exposes bulk scheduling templates and handover print flow (2.2s)
+  ✓  8 tests/e2e/r29-training-diff.spec.ts:11:1 › training instruction page exposes version diff and publish summary (2.4s)
+  ✓  9 tests/e2e/training-workflows.spec.ts:11:1 › training flows cover instruction signature/publish and skills progression (5.9s)
+
+  9 passed (29.4s)

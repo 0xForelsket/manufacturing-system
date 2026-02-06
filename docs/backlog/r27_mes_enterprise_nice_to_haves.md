@@ -12,6 +12,7 @@ This tracker now reflects the closed MT-206/MT-207 delivery and the milestone de
 1. Milestone A: Contract + validation hardening.
 2. Milestone B: Rule-driven escalation and shift handover logbook.
 3. Milestone C: Pilot ops hardening + UAT/go-no-go bundle.
+4. Milestone D: R2.9 user nice-to-have suite (A-E).
 
 No later milestone work should bypass earlier milestone acceptance gates.
 
@@ -28,6 +29,11 @@ No later milestone work should bypass earlier milestone acceptance gates.
 | [x] | R2.7-007 | Shift handover and digital shift logbook | R2.7-002 | structured handover APIs/UI with unresolved exception carry-forward |
 | [x] | R2.8-001 | Pilot operations hardening (readiness, metrics, worker heartbeat) | R2.7-006 | `/health/ready`, `/metrics`, `WorkerHeartbeat`, ops smoke command |
 | [x] | R2.8-002 | UAT/go-no-go artifact workflow | R2.7-007 | UAT + go/no-go templates/evidence and execution checklist |
+| [x] | R2.9-001 | Training niceties: versions, diff view, publish change summary, due-soon cards | R2.8-002 | `work-instructions` versions/diff + publish summary + training UI |
+| [x] | R2.9-002 | Exception inbox QoL: owner/snooze/saved filters/bulk actions | R2.8-002 | `/mes/exceptions` QoL APIs + control-deck UX |
+| [x] | R2.9-003 | Planner power tools: templates + bulk reschedule dry run + heatmap toggle | R2.8-002 | planner template APIs + bulk schedule API + planner UI |
+| [x] | R2.9-004 | Handover usability: templates, aging badges, printable summary | R2.8-002 | handover template APIs + print summary endpoint + planner UX |
+| [x] | R2.9-005 | Personal productivity: `/mes` my-work panel + persisted layout preferences | R2.8-002 | `/mes/my-work` + `/mes/preferences` + control-deck panel persistence |
 
 ## Done Criteria (R2.7-006)
 - Policy read/upsert endpoints: `/mes/exception-escalation-policy`.
@@ -62,3 +68,7 @@ No later milestone work should bypass earlier milestone acceptance gates.
 - No external paging/email/chat integrations: incident response remains manual/in-app.
 - Metrics endpoint is unauthenticated and must remain protected by network boundaries.
 - Alert routing and dashboard provisioning depend on external on-prem monitoring stack setup.
+
+## Residual Risks (Post R2.9)
+- Planner conflict heatmap is client-side computed from existing datasets; very large boards may need server-side aggregation later.
+- Saved filter namespaces are JSON payloads without schema migration tooling; future compatibility should version payload shape keys.

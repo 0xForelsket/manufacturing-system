@@ -27,12 +27,15 @@ import {
 import { hasAnySessionPermission, hasSessionPermission } from "@/lib/permissions";
 import type {
   MesDispatchBoardResponse,
+  MesExceptionBulkResponse,
   MesExceptionCreateResponse,
   MesExceptionItem,
   MesExceptionListResponse,
   MesExceptionUpdateResponse,
   MesKpiItem,
   MesKpiSnapshotResponse,
+  MesMyWorkResponse,
+  MesPreferenceResponse,
   MesWorkOrderCreateResponse,
   MesWorkOrderStatusUpdateResponse
 } from "@/lib/api-types";
@@ -212,6 +215,7 @@ export function MesPage(): ReactElement {
   const [windowMinutesDraft, setWindowMinutesDraft] = useState("60");
   const [windowMinutes, setWindowMinutes] = useState("60");
   const [autoRefreshSeconds, setAutoRefreshSeconds] = useState("30");
+  const [showMyTasksPanelOverride, setShowMyTasksPanelOverride] = useState<boolean | null>(null);
 
   const [newOrderCode, setNewOrderCode] = useState("");
   const [newPartNumber, setNewPartNumber] = useState("");
@@ -234,6 +238,16 @@ export function MesPage(): ReactElement {
   const [exceptionTitle, setExceptionTitle] = useState("");
   const [exceptionDescription, setExceptionDescription] = useState("");
   const [exceptionWorkOrderId, setExceptionWorkOrderId] = useState("");
+  const [exceptionFilterStatus, setExceptionFilterStatus] = useState<"all" | "open" | "acknowledged" | "resolved">("all");
+  const [exceptionFilterOwnerUserId, setExceptionFilterOwnerUserId] = useState("");
+  const [exceptionFilterSearch, setExceptionFilterSearch] = useState("");
+  const [exceptionFilterIncludeSnoozed, setExceptionFilterIncludeSnoozed] = useState(false);
+  const [exceptionFilterSort, setExceptionFilterSort] = useState<"createdAt" | "updatedAt" | "severity" | "ackDueAt" | "resolveDueAt">("createdAt");
+  const [selectedExceptionIds, setSelectedExceptionIds] = useState<string[]>([]);
+  const [ownerDraftByException, setOwnerDraftByException] = useState<Record<string, string>>({});
+  const [snoozeReasonByException, setSnoozeReasonByException] = useState<Record<string, string>>({});
+  const [bulkAckNote, setBulkAckNote] = useState("");
+  const [bulkResolveNote, setBulkResolveNote] = useState("");
   const [ackNoteByException, setAckNoteByException] = useState<Record<string, string>>({});
   const [resolveNoteByException, setResolveNoteByException] = useState<Record<string, string>>({});
 
@@ -266,15 +280,70 @@ export function MesPage(): ReactElement {
   });
 
   const exceptionsQuery = useQuery({
-    queryKey: ["mes-exceptions", selectedLine],
+    queryKey: [
+      "mes-exceptions",
+      selectedLine,
+      exceptionFilterStatus,
+      exceptionFilterOwnerUserId,
+      exceptionFilterSearch,
+      exceptionFilterIncludeSnoozed,
+      exceptionFilterSort
+    ],
     enabled: selectedLine.length > 0,
     queryFn: () => {
       const params = new URLSearchParams({
         line: selectedLine,
-        limit: "25"
+        limit: "50",
+        includeSnoozed: exceptionFilterIncludeSnoozed ? "true" : "false",
+        sort: exceptionFilterSort
       });
+      if (exceptionFilterStatus !== "all") {
+        params.set("status", exceptionFilterStatus);
+      }
+      if (exceptionFilterOwnerUserId.trim()) {
+        params.set("ownerUserId", exceptionFilterOwnerUserId.trim());
+      }
+      if (exceptionFilterSearch.trim()) {
+        params.set("search", exceptionFilterSearch.trim());
+      }
       return apiFetch<MesExceptionListResponse>(`/mes/exceptions?${params.toString()}`);
     }
+  });
+
+  const exceptionFilterPreferenceQuery = useQuery({
+    queryKey: ["mes-exception-filter-preference", selectedLine],
+    enabled: selectedLine.length > 0,
+    queryFn: () =>
+      apiFetch<MesPreferenceResponse>(
+        `/mes/preferences?${new URLSearchParams({
+          line: selectedLine,
+          namespace: "mes.exception.saved_filters"
+        }).toString()}`
+      )
+  });
+
+  const dashboardPreferenceQuery = useQuery({
+    queryKey: ["mes-dashboard-layout-preference", selectedLine],
+    enabled: selectedLine.length > 0,
+    queryFn: () =>
+      apiFetch<MesPreferenceResponse>(
+        `/mes/preferences?${new URLSearchParams({
+          line: selectedLine,
+          namespace: "mes.dashboard.layout"
+        }).toString()}`
+      )
+  });
+
+  const myWorkQuery = useQuery({
+    queryKey: ["mes-my-work", selectedLine],
+    enabled: selectedLine.length > 0,
+    queryFn: () =>
+      apiFetch<MesMyWorkResponse>(
+        `/mes/my-work?${new URLSearchParams({
+          line: selectedLine,
+          dueWindowDays: "7"
+        }).toString()}`
+      )
   });
 
   const createOrderMutation = useMutation({
@@ -500,6 +569,175 @@ export function MesPage(): ReactElement {
     }
   });
 
+  const saveExceptionFiltersMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<MesPreferenceResponse>("/mes/preferences", {
+        method: "PUT",
+        body: {
+          line: selectedLine,
+          namespace: "mes.exception.saved_filters",
+          payload: {
+            status: exceptionFilterStatus,
+            ownerUserId: exceptionFilterOwnerUserId.trim(),
+            search: exceptionFilterSearch.trim(),
+            includeSnoozed: exceptionFilterIncludeSnoozed,
+            sort: exceptionFilterSort
+          }
+        }
+      }),
+    onSuccess: () => {
+      toast.success("Exception filters saved");
+      void exceptionFilterPreferenceQuery.refetch();
+    },
+    onError: (error) => {
+      if (isApiRequestError(error)) {
+        toast.error("Could not save filters", { description: error.message });
+        return;
+      }
+      toast.error("Could not save filters", { description: "Unexpected error while saving filters." });
+    }
+  });
+
+  const saveDashboardLayoutMutation = useMutation({
+    mutationFn: (nextShowMyTasksPanel: boolean) =>
+      apiFetch("/mes/preferences", {
+        method: "PUT",
+        body: {
+          line: selectedLine,
+          namespace: "mes.dashboard.layout",
+          payload: {
+            showMyTasksPanel: nextShowMyTasksPanel
+          }
+        }
+      }),
+    onSuccess: () => {
+      void dashboardPreferenceQuery.refetch();
+    },
+    onError: (error) => {
+      if (isApiRequestError(error)) {
+        toast.error("Could not save dashboard layout", { description: error.message });
+        return;
+      }
+      toast.error("Could not save dashboard layout", { description: "Unexpected dashboard preference error." });
+    }
+  });
+
+  const exceptionOwnerMutation = useMutation({
+    mutationFn: (payload: { exceptionId: string; ownerUserId: string | null }) =>
+      apiFetch<MesExceptionUpdateResponse>(`/mes/exceptions/${payload.exceptionId}/owner`, {
+        method: "PATCH",
+        body: {
+          ownerUserId: payload.ownerUserId
+        }
+      }),
+    onSuccess: (updated) => {
+      toast.success("Exception owner updated", {
+        description: updated.owner ? `Assigned to ${updated.owner.displayName}.` : "Owner cleared."
+      });
+      setOwnerDraftByException((current) => ({ ...current, [updated.exceptionId]: "" }));
+      void exceptionsQuery.refetch();
+      void myWorkQuery.refetch();
+    },
+    onError: (error) => {
+      if (isApiRequestError(error)) {
+        toast.error("Owner update failed", { description: error.message });
+        return;
+      }
+      toast.error("Owner update failed", { description: "Unexpected error while assigning owner." });
+    }
+  });
+
+  const exceptionSnoozeMutation = useMutation({
+    mutationFn: (payload: { exceptionId: string; clear?: boolean; reason?: string }) =>
+      apiFetch<MesExceptionUpdateResponse>(`/mes/exceptions/${payload.exceptionId}/snooze`, {
+        method: "PATCH",
+        body: payload.clear
+          ? { clear: true }
+          : {
+            toNextShift: true,
+            snoozeReason: payload.reason
+          }
+      }),
+    onSuccess: (updated) => {
+      toast.success("Exception snooze updated", {
+        description: updated.snoozedUntil
+          ? `Snoozed until ${dayjs(updated.snoozedUntil).format("MMM D, h:mm A")}.`
+          : "Snooze cleared."
+      });
+      setSnoozeReasonByException((current) => ({ ...current, [updated.exceptionId]: "" }));
+      void Promise.all([exceptionsQuery.refetch(), myWorkQuery.refetch()]);
+    },
+    onError: (error) => {
+      if (isApiRequestError(error)) {
+        toast.error("Snooze update failed", { description: error.message });
+        return;
+      }
+      toast.error("Snooze update failed", { description: "Unexpected error while updating snooze." });
+    }
+  });
+
+  const bulkAcknowledgeMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<MesExceptionBulkResponse>("/mes/exceptions/bulk/acknowledge", {
+        method: "POST",
+        body: {
+          line: selectedLine,
+          exceptionIds: activeSelectedExceptionIds,
+          acknowledgementNote: bulkAckNote.trim() || undefined
+        }
+      }),
+    onSuccess: (result) => {
+      toast.success("Bulk acknowledge completed", {
+        description: `${result.summary.success} succeeded, ${result.summary.failed} failed.`
+      });
+      setBulkAckNote("");
+      setSelectedExceptionIds([]);
+      void Promise.all([
+        exceptionsQuery.refetch(),
+        dispatchQuery.refetch(),
+        myWorkQuery.refetch()
+      ]);
+    },
+    onError: (error) => {
+      if (isApiRequestError(error)) {
+        toast.error("Bulk acknowledge failed", { description: error.message });
+        return;
+      }
+      toast.error("Bulk acknowledge failed", { description: "Unexpected bulk acknowledge error." });
+    }
+  });
+
+  const bulkResolveMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<MesExceptionBulkResponse>("/mes/exceptions/bulk/resolve", {
+        method: "POST",
+        body: {
+          line: selectedLine,
+          exceptionIds: activeSelectedExceptionIds,
+          resolutionNote: bulkResolveNote.trim()
+        }
+      }),
+    onSuccess: (result) => {
+      toast.success("Bulk resolve completed", {
+        description: `${result.summary.success} succeeded, ${result.summary.failed} failed.`
+      });
+      setBulkResolveNote("");
+      setSelectedExceptionIds([]);
+      void Promise.all([
+        exceptionsQuery.refetch(),
+        dispatchQuery.refetch(),
+        myWorkQuery.refetch()
+      ]);
+    },
+    onError: (error) => {
+      if (isApiRequestError(error)) {
+        toast.error("Bulk resolve failed", { description: error.message });
+        return;
+      }
+      toast.error("Bulk resolve failed", { description: "Unexpected bulk resolve error." });
+    }
+  });
+
   const kpiErrorMessage = useMemo(() => {
     if (!snapshotQuery.error) {
       return null;
@@ -539,6 +777,26 @@ export function MesPage(): ReactElement {
   const snapshot = snapshotQuery.data;
   const dispatchBoard = dispatchQuery.data;
   const exceptionItems = exceptionsQuery.data?.items ?? [];
+  const myWork = myWorkQuery.data;
+  const activeSelectedExceptionIds = selectedExceptionIds.filter((id) =>
+    exceptionItems.some((item) => item.exceptionId === id)
+  );
+  const savedExceptionFilters = useMemo(() => {
+    const payload = exceptionFilterPreferenceQuery.data?.payload;
+    if (!payload || typeof payload !== "object") {
+      return null;
+    }
+    return payload as Record<string, unknown>;
+  }, [exceptionFilterPreferenceQuery.data?.payload]);
+  const savedShowMyTasksPanel = useMemo(() => {
+    const payload = dashboardPreferenceQuery.data?.payload;
+    if (!payload || typeof payload !== "object") {
+      return null;
+    }
+    const value = payload as Record<string, unknown>;
+    return typeof value.showMyTasksPanel === "boolean" ? value.showMyTasksPanel : null;
+  }, [dashboardPreferenceQuery.data?.payload]);
+  const showMyTasksPanel = showMyTasksPanelOverride ?? savedShowMyTasksPanel ?? true;
 
   function handleApplyFilters(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -555,6 +813,43 @@ export function MesPage(): ReactElement {
       return;
     }
     void createOrderMutation.mutateAsync();
+  }
+
+  function toggleExceptionSelection(exceptionId: string): void {
+    setSelectedExceptionIds((current) =>
+      current.includes(exceptionId)
+        ? current.filter((value) => value !== exceptionId)
+        : [...current, exceptionId]
+    );
+  }
+
+  function applySavedExceptionFilters(): void {
+    if (!savedExceptionFilters) {
+      toast.error("No saved filters found for this line.");
+      return;
+    }
+    if (
+      typeof savedExceptionFilters.status === "string" &&
+      ["all", "open", "acknowledged", "resolved"].includes(savedExceptionFilters.status)
+    ) {
+      setExceptionFilterStatus(savedExceptionFilters.status as "all" | "open" | "acknowledged" | "resolved");
+    }
+    if (typeof savedExceptionFilters.ownerUserId === "string") {
+      setExceptionFilterOwnerUserId(savedExceptionFilters.ownerUserId);
+    }
+    if (typeof savedExceptionFilters.search === "string") {
+      setExceptionFilterSearch(savedExceptionFilters.search);
+    }
+    if (typeof savedExceptionFilters.includeSnoozed === "boolean") {
+      setExceptionFilterIncludeSnoozed(savedExceptionFilters.includeSnoozed);
+    }
+    if (
+      typeof savedExceptionFilters.sort === "string" &&
+      ["createdAt", "updatedAt", "severity", "ackDueAt", "resolveDueAt"].includes(savedExceptionFilters.sort)
+    ) {
+      setExceptionFilterSort(savedExceptionFilters.sort as "createdAt" | "updatedAt" | "severity" | "ackDueAt" | "resolveDueAt");
+    }
+    toast.success("Saved filters applied.");
   }
 
   if (lineOptions.length === 0) {
@@ -594,6 +889,7 @@ export function MesPage(): ReactElement {
               void snapshotQuery.refetch();
               void dispatchQuery.refetch();
               void exceptionsQuery.refetch();
+              void myWorkQuery.refetch();
             }}
           >
             <RefreshCw className="h-4 w-4" />
@@ -669,6 +965,88 @@ export function MesPage(): ReactElement {
             </div>
           </form>
         </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle>My Tasks Today</CardTitle>
+              <CardDescription>Role-scoped queue of exceptions, retraining, operations, and handover follow-ups.</CardDescription>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={saveDashboardLayoutMutation.isPending}
+              onClick={() => {
+                const nextVisible = !showMyTasksPanel;
+                setShowMyTasksPanelOverride(nextVisible);
+                void saveDashboardLayoutMutation.mutateAsync(nextVisible);
+              }}
+            >
+              {showMyTasksPanel ? "Hide Panel" : "Show Panel"}
+            </Button>
+          </div>
+        </CardHeader>
+        {showMyTasksPanel ? (
+          <CardContent className="space-y-4">
+          {myWorkQuery.isLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+            </div>
+          ) : null}
+
+          {myWork ? (
+            <>
+              <div className="grid gap-2 sm:grid-cols-4">
+                <Badge variant="outline" className="justify-center py-2">
+                  Exceptions: {myWork.summary.exceptions}
+                </Badge>
+                <Badge variant="outline" className="justify-center py-2">
+                  Retraining due: {myWork.summary.retrainingDueSoon}
+                </Badge>
+                <Badge variant="outline" className="justify-center py-2">
+                  Assigned ops: {myWork.summary.assignedOperations}
+                </Badge>
+                <Badge variant="outline" className="justify-center py-2">
+                  Handover drafts: {myWork.summary.pendingHandovers}
+                </Badge>
+              </div>
+
+              <div className="grid gap-3 lg:grid-cols-2">
+                <div className="rounded-lg border border-zinc-200 p-3">
+                  <p className="text-sm font-medium text-zinc-900">Exceptions</p>
+                  <div className="mt-2 space-y-1">
+                    {myWork.exceptions.slice(0, 3).map((item) => (
+                      <p key={item.exceptionId} className="text-xs text-zinc-700">
+                        {item.title} · {item.status}
+                      </p>
+                    ))}
+                    {myWork.exceptions.length === 0 ? (
+                      <p className="text-xs text-zinc-500">No exception actions for your queue.</p>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-zinc-200 p-3">
+                  <p className="text-sm font-medium text-zinc-900">Retraining Due Soon</p>
+                  <div className="mt-2 space-y-1">
+                    {myWork.retrainingDueSoon.slice(0, 3).map((item) => (
+                      <p key={item.assignmentId} className="text-xs text-zinc-700">
+                        {item.skillName} · due {item.dueAt ? dayjs(item.dueAt).format("MMM D, h:mm A") : "n/a"}
+                      </p>
+                    ))}
+                    {myWork.retrainingDueSoon.length === 0 ? (
+                      <p className="text-xs text-zinc-500">No due-soon retraining assignments.</p>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : null}
+          </CardContent>
+        ) : null}
       </Card>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -1216,6 +1594,99 @@ export function MesPage(): ReactElement {
             </p>
           )}
 
+          <div className="grid gap-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3 md:grid-cols-[140px_160px_1fr_1fr_auto_auto_auto]">
+            <Select value={exceptionFilterStatus} onValueChange={(value) => setExceptionFilterStatus(value as "all" | "open" | "acknowledged" | "resolved")}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="open">Open</SelectItem>
+                <SelectItem value="acknowledged">Acknowledged</SelectItem>
+                <SelectItem value="resolved">Resolved</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={exceptionFilterSort} onValueChange={(value) => setExceptionFilterSort(value as "createdAt" | "updatedAt" | "severity" | "ackDueAt" | "resolveDueAt")}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="createdAt">Sort: Created</SelectItem>
+                <SelectItem value="updatedAt">Sort: Updated</SelectItem>
+                <SelectItem value="severity">Sort: Severity</SelectItem>
+                <SelectItem value="ackDueAt">Sort: Ack SLA</SelectItem>
+                <SelectItem value="resolveDueAt">Sort: Resolve SLA</SelectItem>
+              </SelectContent>
+            </Select>
+            <Input
+              placeholder="Filter by owner user ID"
+              value={exceptionFilterOwnerUserId}
+              onChange={(event) => setExceptionFilterOwnerUserId(event.target.value)}
+            />
+            <Input
+              placeholder="Search exceptions"
+              value={exceptionFilterSearch}
+              onChange={(event) => setExceptionFilterSearch(event.target.value)}
+            />
+            <label className="flex items-center gap-2 text-xs text-zinc-700">
+              <input
+                type="checkbox"
+                checked={exceptionFilterIncludeSnoozed}
+                onChange={(event) => setExceptionFilterIncludeSnoozed(event.target.checked)}
+              />
+              Include snoozed
+            </label>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saveExceptionFiltersMutation.isPending}
+              onClick={() => void saveExceptionFiltersMutation.mutateAsync()}
+            >
+              Save Filters
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={applySavedExceptionFilters}
+            >
+              Apply Saved
+            </Button>
+          </div>
+
+          {canManage ? (
+            <div className="grid gap-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3 md:grid-cols-[1fr_1fr_auto_auto]">
+              <Input
+                placeholder="Bulk acknowledge note (optional)"
+                value={bulkAckNote}
+                onChange={(event) => setBulkAckNote(event.target.value)}
+              />
+              <Input
+                placeholder="Bulk resolve note (required for resolve)"
+                value={bulkResolveNote}
+                onChange={(event) => setBulkResolveNote(event.target.value)}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={bulkAcknowledgeMutation.isPending || activeSelectedExceptionIds.length === 0}
+                onClick={() => void bulkAcknowledgeMutation.mutateAsync()}
+              >
+                Bulk Acknowledge ({activeSelectedExceptionIds.length})
+              </Button>
+              <Button
+                type="button"
+                disabled={
+                  bulkResolveMutation.isPending ||
+                  activeSelectedExceptionIds.length === 0 ||
+                  bulkResolveNote.trim().length === 0
+                }
+                onClick={() => void bulkResolveMutation.mutateAsync()}
+              >
+                Bulk Resolve
+              </Button>
+            </div>
+          ) : null}
+
           {exceptionsQuery.isFetching ? (
             <>
               <Skeleton className="h-20 w-full" />
@@ -1234,16 +1705,37 @@ export function MesPage(): ReactElement {
             <div className="space-y-3">
               {exceptionItems.map((item) => {
                 const sla = currentExceptionSla(item);
+                const selected = activeSelectedExceptionIds.includes(item.exceptionId);
                 return (
                   <div key={item.exceptionId} className="rounded-lg border border-zinc-200 bg-white p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-semibold text-zinc-900">{item.title}</p>
-                        <p className="text-xs text-zinc-600">
-                          {item.type} · severity {item.severity} · raised {dayjs(item.createdAt).format("MMM D, h:mm A")}
-                        </p>
+                      <div className="flex items-start gap-2">
+                        {canManage ? (
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            onChange={() => toggleExceptionSelection(item.exceptionId)}
+                            className="mt-1"
+                          />
+                        ) : null}
+                        <div>
+                          <p className="text-sm font-semibold text-zinc-900">{item.title}</p>
+                          <p className="text-xs text-zinc-600">
+                            {item.type} · severity {item.severity} · raised {dayjs(item.createdAt).format("MMM D, h:mm A")}
+                          </p>
+                        </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
+                        {item.owner ? (
+                          <Badge variant="outline" className="border-blue-300 bg-blue-50 text-blue-700">
+                            Owner: {item.owner.displayName}
+                          </Badge>
+                        ) : null}
+                        {item.snoozedUntil && dayjs(item.snoozedUntil).isAfter(dayjs()) ? (
+                          <Badge variant="outline" className="border-zinc-400 bg-zinc-100 text-zinc-700">
+                            Snoozed until {dayjs(item.snoozedUntil).format("MMM D, h:mm A")}
+                          </Badge>
+                        ) : null}
                         <Badge variant="outline" className={exceptionStatusBadgeClass(item.status)}>
                           {item.status}
                         </Badge>
@@ -1319,6 +1811,88 @@ export function MesPage(): ReactElement {
                           }
                         >
                           Resolve
+                        </Button>
+                      </div>
+                    ) : null}
+
+                    {canManage && item.status !== "resolved" ? (
+                      <div className="mt-2 grid gap-2 rounded-md border border-zinc-200 bg-zinc-50 p-2 sm:grid-cols-[1fr_auto_auto]">
+                        <Input
+                          value={ownerDraftByException[item.exceptionId] ?? item.ownerUserId ?? ""}
+                          onChange={(event) =>
+                            setOwnerDraftByException((current) => ({
+                              ...current,
+                              [item.exceptionId]: event.target.value
+                            }))
+                          }
+                          placeholder="Owner user ID (blank to clear)"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={exceptionOwnerMutation.isPending}
+                          onClick={() =>
+                            void exceptionOwnerMutation.mutateAsync({
+                              exceptionId: item.exceptionId,
+                              ownerUserId: (ownerDraftByException[item.exceptionId] ?? item.ownerUserId ?? "").trim() || null
+                            })
+                          }
+                        >
+                          Assign Owner
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={exceptionOwnerMutation.isPending}
+                          onClick={() =>
+                            void exceptionOwnerMutation.mutateAsync({
+                              exceptionId: item.exceptionId,
+                              ownerUserId: null
+                            })
+                          }
+                        >
+                          Clear Owner
+                        </Button>
+                      </div>
+                    ) : null}
+
+                    {canExecute && item.status !== "resolved" ? (
+                      <div className="mt-2 grid gap-2 rounded-md border border-zinc-200 bg-zinc-50 p-2 sm:grid-cols-[1fr_auto_auto]">
+                        <Input
+                          value={snoozeReasonByException[item.exceptionId] ?? ""}
+                          onChange={(event) =>
+                            setSnoozeReasonByException((current) => ({
+                              ...current,
+                              [item.exceptionId]: event.target.value
+                            }))
+                          }
+                          placeholder="Snooze reason (optional)"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={exceptionSnoozeMutation.isPending}
+                          onClick={() =>
+                            void exceptionSnoozeMutation.mutateAsync({
+                              exceptionId: item.exceptionId,
+                              reason: snoozeReasonByException[item.exceptionId]?.trim() || undefined
+                            })
+                          }
+                        >
+                          Snooze To Next Shift
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={exceptionSnoozeMutation.isPending}
+                          onClick={() =>
+                            void exceptionSnoozeMutation.mutateAsync({
+                              exceptionId: item.exceptionId,
+                              clear: true
+                            })
+                          }
+                        >
+                          Clear Snooze
                         </Button>
                       </div>
                     ) : null}

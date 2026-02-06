@@ -75,6 +75,8 @@ Web base URL: `http://localhost:5173`
 - `GET /api/v1/audit-events`
 - `GET /api/v1/work-instructions`
 - `GET /api/v1/work-instructions/:instructionId`
+- `GET /api/v1/work-instructions/:instructionId/versions`
+- `GET /api/v1/work-instructions/:instructionId/versions/:version/diff`
 - `POST /api/v1/work-instructions/:instructionId/signatures`
 - `POST /api/v1/work-instructions/:instructionId/publish`
 - `GET /api/v1/skills`
@@ -85,12 +87,24 @@ Web base URL: `http://localhost:5173`
 - `GET /api/v1/skills/matrix`
 - `GET /api/v1/mes/kpis`
 - MES execution/planning/quality/traceability/dispatch/integration endpoints under `/api/v1/mes/*`
+- `PATCH /api/v1/mes/exceptions/:exceptionId/owner`
+- `PATCH /api/v1/mes/exceptions/:exceptionId/snooze`
+- `POST /api/v1/mes/exceptions/bulk/acknowledge`
+- `POST /api/v1/mes/exceptions/bulk/resolve`
+- `GET|PUT /api/v1/mes/preferences`
+- `GET /api/v1/mes/my-work`
+- `GET|POST /api/v1/mes/planner/templates`
+- `PATCH|DELETE /api/v1/mes/planner/templates/:templateId`
+- `POST /api/v1/mes/dispatch/work-orders/bulk-schedule`
 - `GET|PUT /api/v1/mes/exception-escalation-policy`
 - `GET /api/v1/mes/exceptions/escalations`
+- `GET|POST /api/v1/mes/handovers/templates`
+- `PATCH|DELETE /api/v1/mes/handovers/templates/:templateId`
 - `POST /api/v1/mes/handovers`
 - `GET /api/v1/mes/handovers/current`
 - `GET /api/v1/mes/handovers`
 - `GET /api/v1/mes/handovers/:handoverId`
+- `GET /api/v1/mes/handovers/:handoverId/print-summary`
 - `POST /api/v1/mes/handovers/:handoverId/entries`
 - `POST /api/v1/mes/handovers/:handoverId/signoff`
 
@@ -142,4 +156,4 @@ Ops documentation:
 - Operator: `operator1@factory.local` / `1234`
 - Supervisor: `supervisor1@factory.local` / `9999`
 - Planner: `planner1@factory.local` / `5555`
-- Outsider operator (negative-scope testing): `outsider1@factory.local` / `2222`
+- Outsider operator (negative-scope testing): `operator2@factory.local` / `2222`

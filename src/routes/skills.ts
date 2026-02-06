@@ -29,6 +29,9 @@ const skillAssignmentListQuerySchema = z.object({
   line: z.string().min(1),
   userId: z.string().min(1).optional(),
   status: z.nativeEnum(SkillAssignmentStatus).optional(),
+  dueBefore: z.coerce.date().optional(),
+  dueAfter: z.coerce.date().optional(),
+  sort: z.enum(["dueAt", "createdAt"]).default("createdAt"),
   limit: z.coerce.number().int().min(1).max(200).default(100)
 });
 
@@ -255,13 +258,25 @@ skillsRouter.get("/skills/assignments", requirePermission("skill:read"), async (
       assigneeUserId = auth.user.id;
     }
 
+    const dueAtFilter = query.dueBefore || query.dueAfter
+      ? {
+          ...(query.dueBefore ? { lte: query.dueBefore } : {}),
+          ...(query.dueAfter ? { gte: query.dueAfter } : {})
+        }
+      : undefined;
+
+    const orderBy = query.sort === "dueAt"
+      ? [{ dueAt: "asc" as const }, { createdAt: "desc" as const }]
+      : [{ createdAt: "desc" as const }];
+
     const items = await prisma.skillAssignment.findMany({
       where: {
         line: query.line,
         assigneeUserId,
-        status: query.status
+        status: query.status,
+        dueAt: dueAtFilter
       },
-      orderBy: [{ createdAt: "desc" }],
+      orderBy,
       take: query.limit,
       include: {
         skill: {

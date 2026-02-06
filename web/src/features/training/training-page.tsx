@@ -4,7 +4,7 @@ import dayjs from "dayjs";
 import { Link } from "react-router-dom";
 import { BookOpenCheck, GraduationCap, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/app/auth-context";
-import type { WorkInstructionListResponse } from "@/lib/api-types";
+import type { SkillAssignmentListResponse, WorkInstructionListResponse } from "@/lib/api-types";
 import { hasSessionPermission } from "@/lib/permissions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +42,20 @@ export function TrainingPage(): ReactElement {
         `/work-instructions?${new URLSearchParams({
           line: selectedLine,
           limit: "100"
+        }).toString()}`
+      )
+  });
+
+  const dueSoonQuery = useQuery({
+    queryKey: ["training-retraining-due-soon", selectedLine],
+    enabled: selectedLine.length > 0,
+    queryFn: () =>
+      apiFetch<SkillAssignmentListResponse>(
+        `/skills/assignments?${new URLSearchParams({
+          line: selectedLine,
+          dueBefore: dayjs().add(14, "day").toISOString(),
+          sort: "dueAt",
+          limit: "12"
         }).toString()}`
       )
   });
@@ -131,6 +145,44 @@ export function TrainingPage(): ReactElement {
                     Open
                   </Link>
                 </Button>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Retraining Due Soon</CardTitle>
+          <CardDescription>Upcoming assignments due in the next 14 days for the selected line.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {dueSoonQuery.isLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+            </div>
+          ) : null}
+
+          {(dueSoonQuery.data?.items ?? []).length === 0 && !dueSoonQuery.isLoading ? (
+            <div className="rounded-md border border-dashed border-zinc-300 p-6 text-sm text-zinc-600">
+              No due-soon retraining assignments found for this line.
+            </div>
+          ) : null}
+
+          <div className="space-y-2">
+            {(dueSoonQuery.data?.items ?? []).map((assignment) => (
+              <div key={assignment.assignmentId} className="rounded-md border border-zinc-200 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-medium text-zinc-900">{assignment.skill.name}</p>
+                  <Badge variant="outline">{assignment.status.replaceAll("_", " ")}</Badge>
+                </div>
+                <p className="mt-1 text-xs text-zinc-600">
+                  Assigned to {assignment.assignee.displayName}
+                  {assignment.dueAt
+                    ? ` · due ${dayjs(assignment.dueAt).format("MMM D, YYYY h:mm A")}`
+                    : " · no due date"}
+                </p>
               </div>
             ))}
           </div>

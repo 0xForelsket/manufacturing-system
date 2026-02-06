@@ -189,6 +189,27 @@ Worker supervision contract:
 - Stale threshold: `WORKER_HEARTBEAT_STALE_SECONDS`
 - Status values: `starting`, `healthy`, `error`, `stopped`
 
+### 12) User Nice-to-Haves (R2.9 A-E)
+- Exception inbox QoL:
+  - `PATCH /mes/exceptions/:exceptionId/owner`
+  - `PATCH /mes/exceptions/:exceptionId/snooze`
+  - `POST /mes/exceptions/bulk/acknowledge`
+  - `POST /mes/exceptions/bulk/resolve`
+  - `GET /mes/exceptions` supports `ownerUserId`, `includeSnoozed`, `search`, `sort`
+- Planner power tools:
+  - `GET|POST /mes/planner/templates`
+  - `PATCH|DELETE /mes/planner/templates/:templateId`
+  - `POST /mes/dispatch/work-orders/bulk-schedule` (`dryRun` supported, per-item non-atomic results)
+- Handover usability:
+  - `GET|POST /mes/handovers/templates`
+  - `PATCH|DELETE /mes/handovers/templates/:templateId`
+  - `POST /mes/handovers` supports optional `templateId` prefill
+  - `GET /mes/handovers/:handoverId/print-summary`
+  - Handover entry exception payload includes `exception.createdAt` for aging badges
+- Personal productivity:
+  - `GET|PUT /mes/preferences` for saved filters and dashboard layout persistence
+  - `GET /mes/my-work` aggregator (`exceptions`, `retrainingDueSoon`, `assignedOperations`, `pendingHandovers`)
+
 ## Error Families
 - `401 UNAUTHORIZED`
 - `403 FORBIDDEN`

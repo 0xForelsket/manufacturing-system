@@ -60,6 +60,7 @@ export interface WorkInstructionListItem {
   publishedVersion: {
     version: number;
     publishedAt: string | null;
+    changeSummary?: string | null;
   };
 }
 
@@ -75,6 +76,7 @@ export interface WorkInstructionResponse {
     version: number;
     content: unknown;
     publishedAt: string;
+    changeSummary?: string | null;
   };
   signatureRequirement: {
     required: boolean;
@@ -82,12 +84,57 @@ export interface WorkInstructionResponse {
   };
 }
 
+export interface WorkInstructionVersionItem {
+  version: number;
+  status: "draft" | "published" | "archived" | string;
+  publishedAt: string | null;
+  createdAt: string;
+  changeSummary: string | null;
+}
+
+export interface WorkInstructionVersionListResponse {
+  instructionId: string;
+  line: string;
+  items: WorkInstructionVersionItem[];
+}
+
+export interface WorkInstructionDiffChange {
+  path: string;
+  type: "added" | "removed" | "changed";
+  before: unknown;
+  after: unknown;
+}
+
+export interface WorkInstructionDiffResponse {
+  instructionId: string;
+  baseVersion: {
+    version: number;
+    status: string;
+    publishedAt: string | null;
+  };
+  targetVersion: {
+    version: number;
+    status: string;
+    publishedAt: string | null;
+  };
+  summary: {
+    changedPaths: number;
+  };
+  changes: WorkInstructionDiffChange[];
+}
+
 export interface WorkInstructionPublishResponse {
   instructionId: string;
   versionId: string;
   version: number;
   publishedAt: string;
+  changeSummary: string | null;
   archivedVersions: number;
+  diffSummary: {
+    baseVersion: number | null;
+    targetVersion: number;
+    changedPaths: number;
+  };
   retraining: {
     enabled: boolean;
     dueAt: string | null;
@@ -546,6 +593,14 @@ export interface MesExceptionItem {
     displayName: string;
     email: string;
   };
+  ownerUserId: string | null;
+  owner: {
+    id: string;
+    displayName: string;
+    email: string;
+  } | null;
+  snoozedUntil: string | null;
+  snoozeReason: string | null;
   acknowledgedBy: {
     id: string;
     displayName: string;
@@ -564,6 +619,26 @@ export interface MesExceptionListResponse {
 
 export type MesExceptionCreateResponse = MesExceptionItem;
 export type MesExceptionUpdateResponse = MesExceptionItem;
+
+export interface MesExceptionBulkResultItem {
+  exceptionId: string;
+  success: boolean;
+  error?: {
+    code: string;
+    message: string;
+  };
+  exception?: MesExceptionItem;
+}
+
+export interface MesExceptionBulkResponse {
+  line: string;
+  summary: {
+    total: number;
+    success: number;
+    failed: number;
+  };
+  results: MesExceptionBulkResultItem[];
+}
 
 export interface MesExceptionEscalationPolicy {
   policyId: string | null;
@@ -642,6 +717,7 @@ export interface MesShiftHandoverEntryItem {
     status: MesExceptionStatus;
     title: string;
     severity: string;
+    createdAt: string;
   } | null;
 }
 
@@ -653,6 +729,7 @@ export interface MesShiftHandoverItem {
   startedAt: string;
   endedAt: string;
   summary: string | null;
+  sourceTemplateId: string | null;
   signedOffAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -682,6 +759,165 @@ export type MesShiftHandoverCreateResponse = MesShiftHandoverItem;
 export type MesShiftHandoverDetailResponse = MesShiftHandoverItem;
 export type MesShiftHandoverSignoffResponse = MesShiftHandoverItem;
 export type MesShiftHandoverEntryCreateResponse = MesShiftHandoverEntryItem;
+
+export interface MesShiftHandoverTemplateEntry {
+  category: string;
+  priority: "low" | "medium" | "high" | "critical" | string;
+  title: string;
+  details: string | null;
+}
+
+export interface MesShiftHandoverTemplateItem {
+  templateId: string;
+  line: string;
+  name: string;
+  shiftCode: "A" | "B" | "C" | string;
+  durationMinutes: number;
+  summaryTemplate: string | null;
+  entryTemplates: MesShiftHandoverTemplateEntry[];
+  createdAt: string;
+  updatedAt: string;
+  createdBy: {
+    id: string;
+    displayName: string;
+    email: string;
+  };
+  updatedBy: {
+    id: string;
+    displayName: string;
+    email: string;
+  } | null;
+}
+
+export interface MesShiftHandoverTemplateListResponse {
+  items: MesShiftHandoverTemplateItem[];
+}
+
+export interface MesHandoverPrintSummaryResponse {
+  handover: MesShiftHandoverItem;
+  summary: {
+    generatedAt: string;
+    totalEntries: number;
+    unresolvedEntries: number;
+    carriedForwardEntries: number;
+    unresolvedExceptions: Array<{
+      entryId: string;
+      exceptionId: string | null;
+      title: string;
+      severity: string;
+      status: string;
+      ageMinutes: number;
+    }>;
+  };
+  printable: {
+    title: string;
+    line: string;
+    shiftCode: string;
+    startedAt: string;
+    endedAt: string;
+    signedOffAt: string | null;
+  };
+}
+
+export interface MesPlannerTemplateItem {
+  templateId: string;
+  line: string;
+  name: string;
+  description: string | null;
+  scheduleDefaults: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: {
+    id: string;
+    displayName: string;
+    email: string;
+  };
+  updatedBy: {
+    id: string;
+    displayName: string;
+    email: string;
+  } | null;
+}
+
+export interface MesPlannerTemplateListResponse {
+  items: MesPlannerTemplateItem[];
+}
+
+export interface MesDispatchBulkScheduleResultItem {
+  workOrderId: string;
+  success: boolean;
+  dryRun: boolean;
+  error?: {
+    code: string;
+    message: string;
+  };
+  workOrder?: MesWorkOrderItem;
+}
+
+export interface MesDispatchBulkScheduleResponse {
+  line: string;
+  dryRun: boolean;
+  summary: {
+    total: number;
+    success: number;
+    failed: number;
+  };
+  results: MesDispatchBulkScheduleResultItem[];
+}
+
+export interface MesPreferenceItem {
+  preferenceId: string;
+  line: string;
+  namespace: string;
+  payload: unknown;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MesPreferenceResponse {
+  line: string;
+  namespace: string;
+  preference: MesPreferenceItem | null;
+  payload: unknown;
+}
+
+export interface MesMyWorkResponse {
+  line: string;
+  generatedAt: string;
+  dueWindowDays: number;
+  summary: {
+    exceptions: number;
+    retrainingDueSoon: number;
+    assignedOperations: number;
+    pendingHandovers: number;
+  };
+  exceptions: MesExceptionItem[];
+  retrainingDueSoon: Array<{
+    assignmentId: string;
+    skillId: string;
+    skillKey: string;
+    skillName: string;
+    status: SkillAssignmentStatus;
+    dueAt: string | null;
+    updatedAt: string;
+  }>;
+  assignedOperations: Array<{
+    operationId: string;
+    status: MesWorkOrderOperationStatus;
+    sequence: number;
+    code: string;
+    name: string;
+    workOrder: {
+      workOrderId: string;
+      orderCode: string;
+      partNumber: string;
+      status: MesWorkOrderStatus;
+      scheduledStartAt: string | null;
+      dueAt: string | null;
+    };
+  }>;
+  pendingHandovers: MesShiftHandoverItem[];
+}
 
 export interface MesChangeoverStandardItem {
   standardId: string;

@@ -15,6 +15,7 @@ Use this tracker to sequence pilot-readiness and enterprise MES backlog work aft
 | 1 | Milestone A | OpenAPI contract hardening + validation evidence refresh | OpenAPI lint passes and dated validation pack artifacts are published under `docs/validation/evidence/` |
 | 2 | Milestone B | MT-206 exception escalation + MT-207 shift handover logbook | Backend/UI/tests/docs complete and full validation matrix is green |
 | 3 | Milestone C | Pilot ops hardening + UAT bundle | Readiness/metrics/worker supervision are live, ops runbooks are documented, and UAT + go/no-go artifacts are in evidence |
+| 4 | Milestone D | R2.9 user nice-to-have suite (A-E) | Training/MES niceties are live with OpenAPI + docs + integration/e2e validation passing |
 
 ## Milestone A Acceptance Criteria
 - [x] `openapi/r1-thin-slice.yaml` includes schema-complete contracts for auth, audit, training, and pilot-critical MES endpoints (kpis, work orders, dispatch, exceptions, planner controls).
@@ -57,6 +58,27 @@ Use this tracker to sequence pilot-readiness and enterprise MES backlog work aft
   - `docs/validation/evidence/2026-02-07_ops_bundle_test_e2e.log`
   - `docs/validation/evidence/2026-02-07_ops_bundle_ops_smoke.log`
 
+## Milestone D Acceptance Criteria
+- [x] Training niceties shipped:
+  - instruction versions timeline endpoint
+  - instruction diff endpoint
+  - publish `changeSummary` + `diffSummary`
+  - due-window assignment filters in skills assignments
+- [x] MES exception inbox niceties shipped:
+  - owner assignment
+  - snooze/clear snooze
+  - saved filters (server-side preferences)
+  - bulk acknowledge/resolve with per-item result payload
+- [x] Planner/handover niceties shipped:
+  - planner templates CRUD
+  - bulk reschedule with `dryRun`
+  - handover templates CRUD
+  - handover print summary endpoint
+- [x] Personal productivity shipped:
+  - `/mes/my-work` aggregation endpoint
+  - dashboard preference persistence for `/mes` panel layout
+- [x] OpenAPI contracts, integration tests, and e2e flows are updated for the A-E suite.
+
 ## Work Item Status
 
 | Status | ID | Task | Depends On | Evidence / Notes |
@@ -69,6 +91,7 @@ Use this tracker to sequence pilot-readiness and enterprise MES backlog work aft
 | [x] | MT-206 | Exception escalation SLA engine (rule-driven) | MT-205 | `src/routes/mes.ts`, `src/services/mes-exception-escalation-service.ts`, `src/workers/mes-exception-escalation-worker.ts` |
 | [x] | MT-207 | Shift handover logbook workflow (MES) | MT-205 | `src/routes/mes.ts`, `tests/e2e/r28-handover-logbook.spec.ts` |
 | [x] | MT-208 | Pilot ops hardening + UAT/go-no-go bundle | MT-206, MT-207 | readiness/metrics endpoints, worker heartbeat model, ops runbooks, UAT/go-no-go templates/evidence |
+| [x] | MT-209 | R2.9 user nice-to-have suite (A-E) | MT-208 | training versions/diff/publish summary, exception QoL bulk actions, planner+handover templates, `/mes/my-work`, persisted preferences |
 
 ## Guardrails
 - Removed modules (`scan`, `issues`, `forms`, `feed`, `huddle`) remain out of scope.

@@ -148,12 +148,18 @@ model User {
   mesExceptionsRaised      MesException[]       @relation("MesExceptionRaisedBy")
   mesExceptionsAcknowledged MesException[]      @relation("MesExceptionAcknowledgedBy")
   mesExceptionsResolved    MesException[]       @relation("MesExceptionResolvedBy")
+  mesExceptionsOwned       MesException[]       @relation("MesExceptionOwnedBy")
   exceptionEscalationPoliciesCreated ExceptionEscalationPolicy[] @relation("ExceptionEscalationPolicyCreatedBy")
   exceptionEscalationPoliciesUpdated ExceptionEscalationPolicy[] @relation("ExceptionEscalationPolicyUpdatedBy")
   exceptionEscalationEventsTriggered ExceptionEscalationEvent[] @relation("ExceptionEscalationEventTriggeredBy")
   shiftHandoversCreated    ShiftHandover[]      @relation("ShiftHandoverCreatedBy")
   shiftHandoversSignedOff  ShiftHandover[]      @relation("ShiftHandoverSignedOffBy")
   shiftHandoverEntriesCreated ShiftHandoverEntry[] @relation("ShiftHandoverEntryCreatedBy")
+  handoverTemplatesCreated ShiftHandoverTemplate[] @relation("ShiftHandoverTemplateCreatedBy")
+  handoverTemplatesUpdated ShiftHandoverTemplate[] @relation("ShiftHandoverTemplateUpdatedBy")
+  plannerTemplatesCreated  MesPlannerTemplate[] @relation("MesPlannerTemplateCreatedBy")
+  plannerTemplatesUpdated  MesPlannerTemplate[] @relation("MesPlannerTemplateUpdatedBy")
+  preferences              UserPreference[]     @relation("UserPreferenceOwner")
   changeoverStandardsCreated ChangeoverStandard[] @relation("ChangeoverStandardCreatedBy")
   changeoverRunsCreated    ChangeoverRun[]      @relation("ChangeoverRunCreatedBy")
   changeoverRunsClosed     ChangeoverRun[]      @relation("ChangeoverRunClosedBy")
@@ -208,6 +214,7 @@ model InstructionVersion {
   version           Int
   status            InstructionVersionStatus
   content           Json
+  changeSummary     String?
   publishedAt       DateTime?
   approvedById      String?
   createdAt         DateTime                 @default(now())
@@ -456,6 +463,8 @@ model MesException {
   lastEscalatedAt      DateTime?
   raisedByUserId       String
   raisedBy             User               @relation("MesExceptionRaisedBy", fields: [raisedByUserId], references: [id])
+  ownerUserId          String?
+  owner                User?              @relation("MesExceptionOwnedBy", fields: [ownerUserId], references: [id], onDelete: SetNull)
   acknowledgedByUserId String?
   acknowledgedBy       User?              @relation("MesExceptionAcknowledgedBy", fields: [acknowledgedByUserId], references: [id], onDelete: SetNull)
   acknowledgedAt       DateTime?
@@ -464,6 +473,8 @@ model MesException {
   resolvedBy           User?              @relation("MesExceptionResolvedBy", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
   resolvedAt           DateTime?
   resolutionNote       String?
+  snoozedUntil         DateTime?
+  snoozeReason         String?
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
   escalationEvents     ExceptionEscalationEvent[]
@@ -474,6 +485,9 @@ model MesException {
   @@index([line, status, resolveDueAt])
   @@index([machineId, status])
   @@index([workOrderId, status])
+  @@index([ownerUserId, status, updatedAt])
+  @@index([line, ownerUserId, status, updatedAt])
+  @@index([line, snoozedUntil, status])
   @@index([raisedByUserId, createdAt])
   @@index([acknowledgedByUserId, acknowledgedAt])
   @@index([resolvedByUserId, resolvedAt])
@@ -531,6 +545,8 @@ model ShiftHandover {
   startedAt         DateTime
   endedAt           DateTime
   summary           String?
+  sourceTemplateId  String?
+  sourceTemplate    ShiftHandoverTemplate? @relation(fields: [sourceTemplateId], references: [id], onDelete: SetNull)
   createdByUserId   String
   createdBy         User                 @relation("ShiftHandoverCreatedBy", fields: [createdByUserId], references: [id])
   signedOffByUserId String?
@@ -542,6 +558,7 @@ model ShiftHandover {
 
   @@index([line, status, startedAt])
   @@index([line, startedAt, endedAt])
+  @@index([sourceTemplateId, createdAt])
   @@index([createdByUserId, createdAt])
   @@index([signedOffByUserId, signedOffAt])
 }
@@ -569,6 +586,62 @@ model ShiftHandoverEntry {
   @@index([line, createdAt])
   @@index([exceptionId, createdAt])
   @@index([createdByUserId, createdAt])
+}
+
+model ShiftHandoverTemplate {
+  id              String   @id @default(cuid())
+  line            String
+  name            String
+  shiftCode       String
+  durationMinutes Int
+  summaryTemplate String?
+  entryTemplates  Json?
+  createdByUserId String
+  createdBy       User     @relation("ShiftHandoverTemplateCreatedBy", fields: [createdByUserId], references: [id])
+  updatedByUserId String?
+  updatedBy       User?    @relation("ShiftHandoverTemplateUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  handovers       ShiftHandover[]
+
+  @@unique([line, name])
+  @@index([line, shiftCode, createdAt])
+  @@index([createdByUserId, createdAt])
+  @@index([updatedByUserId, updatedAt])
+}
+
+model MesPlannerTemplate {
+  id               String   @id @default(cuid())
+  line             String
+  name             String
+  description      String?
+  scheduleDefaults Json
+  createdByUserId  String
+  createdBy        User     @relation("MesPlannerTemplateCreatedBy", fields: [createdByUserId], references: [id])
+  updatedByUserId  String?
+  updatedBy        User?    @relation("MesPlannerTemplateUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([line, name])
+  @@index([line, createdAt])
+  @@index([createdByUserId, createdAt])
+  @@index([updatedByUserId, updatedAt])
+}
+
+model UserPreference {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation("UserPreferenceOwner", fields: [userId], references: [id], onDelete: Cascade)
+  line      String
+  namespace String
+  payload   Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, line, namespace])
+  @@index([line, namespace])
+  @@index([userId, updatedAt])
 }
 
 model WorkerHeartbeat {

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { InstructionVersionStatus, ScopeType, SignatureMeaning, SignatureMethod } from "@prisma/client";
+import { InstructionVersionStatus, Prisma, ScopeType, SignatureMeaning, SignatureMethod } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
@@ -13,6 +13,11 @@ import { signatureReauthRateLimit } from "../middleware/rate-limit-policies.js";
 
 const getParamsSchema = z.object({
   instructionId: z.string().min(1)
+});
+
+const versionParamsSchema = z.object({
+  instructionId: z.string().min(1),
+  version: z.coerce.number().int().positive()
 });
 
 const listQuerySchema = z.object({
@@ -31,7 +36,16 @@ const signatureBodySchema = z.object({
 const publishBodySchema = z.object({
   content: z.unknown(),
   assignRetraining: z.boolean().default(true),
-  dueInDays: z.coerce.number().int().min(1).max(365).default(14)
+  dueInDays: z.coerce.number().int().min(1).max(365).default(14),
+  changeSummary: z.string().max(2_000).optional()
+});
+
+const versionsListQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20)
+});
+
+const versionDiffQuerySchema = z.object({
+  baseVersion: z.string().optional()
 });
 
 const meaningMap: Record<string, SignatureMeaning> = {
@@ -61,6 +75,83 @@ function addMinutes(base: Date, minutes: number): Date {
 
 function addDays(base: Date, days: number): Date {
   return new Date(base.getTime() + days * 24 * 60 * 60 * 1000);
+}
+
+type InstructionDiffChangeType = "added" | "removed" | "changed";
+
+interface InstructionDiffChange {
+  path: string;
+  type: InstructionDiffChangeType;
+  before: unknown;
+  after: unknown;
+}
+
+function collectJsonPaths(
+  value: unknown,
+  path: string,
+  output: Map<string, unknown>
+): void {
+  if (Array.isArray(value)) {
+    output.set(path || "$", value);
+    for (let index = 0; index < value.length; index += 1) {
+      collectJsonPaths(value[index], `${path}[${index}]`, output);
+    }
+    return;
+  }
+
+  if (value && typeof value === "object") {
+    if (path) {
+      output.set(path, value);
+    } else {
+      output.set("$", value);
+    }
+
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      const childPath = path ? `${path}.${key}` : key;
+      collectJsonPaths((value as Record<string, unknown>)[key], childPath, output);
+    }
+    return;
+  }
+
+  output.set(path || "$", value);
+}
+
+function isDeepEqual(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function diffInstructionContent(baseContent: unknown, targetContent: unknown): InstructionDiffChange[] {
+  const basePaths = new Map<string, unknown>();
+  const targetPaths = new Map<string, unknown>();
+
+  collectJsonPaths(baseContent, "", basePaths);
+  collectJsonPaths(targetContent, "", targetPaths);
+
+  const allPaths = Array.from(new Set([...basePaths.keys(), ...targetPaths.keys()])).sort();
+  const changes: InstructionDiffChange[] = [];
+
+  for (const path of allPaths) {
+    const hasBase = basePaths.has(path);
+    const hasTarget = targetPaths.has(path);
+    const before = basePaths.get(path);
+    const after = targetPaths.get(path);
+
+    if (!hasBase && hasTarget) {
+      changes.push({ path, type: "added", before: null, after });
+      continue;
+    }
+
+    if (hasBase && !hasTarget) {
+      changes.push({ path, type: "removed", before, after: null });
+      continue;
+    }
+
+    if (!isDeepEqual(before, after)) {
+      changes.push({ path, type: "changed", before, after });
+    }
+  }
+
+  return changes;
 }
 
 export const workInstructionRouter = Router();
@@ -137,7 +228,8 @@ workInstructionRouter.get("/work-instructions", requirePermission("work_instruct
           machine: instruction.machine,
           publishedVersion: {
             version: publishedVersion.version,
-            publishedAt: publishedVersion.publishedAt
+            publishedAt: publishedVersion.publishedAt,
+            changeSummary: publishedVersion.changeSummary
           }
         }];
       })
@@ -181,7 +273,8 @@ workInstructionRouter.get("/work-instructions/:instructionId", requirePermission
       publishedVersion: {
         version: publishedVersion.version,
         content: publishedVersion.content,
-        publishedAt: publishedVersion.publishedAt
+        publishedAt: publishedVersion.publishedAt,
+        changeSummary: publishedVersion.changeSummary
       },
       signatureRequirement: {
         required: true,
@@ -192,6 +285,130 @@ workInstructionRouter.get("/work-instructions/:instructionId", requirePermission
     next(error);
   }
 });
+
+workInstructionRouter.get(
+  "/work-instructions/:instructionId/versions",
+  requirePermission("work_instruction:read"),
+  async (req, res, next) => {
+    try {
+      const { instructionId } = getParamsSchema.parse(req.params);
+      const query = versionsListQuerySchema.parse(req.query);
+
+      const instruction = await prisma.workInstruction.findUnique({
+        where: { id: instructionId },
+        include: {
+          machine: true,
+          versions: {
+            orderBy: { version: "desc" },
+            take: query.limit
+          }
+        }
+      });
+
+      if (!instruction) {
+        throw new AppError(404, "INSTRUCTION_NOT_FOUND", `Instruction ${instructionId} not found`);
+      }
+
+      assertLineScope(req, instruction.machine.line);
+
+      res.status(200).json({
+        instructionId: instruction.id,
+        line: instruction.machine.line,
+        items: instruction.versions.map((version) => ({
+          version: version.version,
+          status: version.status,
+          publishedAt: version.publishedAt,
+          createdAt: version.createdAt,
+          changeSummary: version.changeSummary
+        }))
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+workInstructionRouter.get(
+  "/work-instructions/:instructionId/versions/:version/diff",
+  requirePermission("work_instruction:read"),
+  async (req, res, next) => {
+    try {
+      const { instructionId, version: targetVersionNumber } = versionParamsSchema.parse(req.params);
+      const query = versionDiffQuerySchema.parse(req.query);
+
+      const instruction = await prisma.workInstruction.findUnique({
+        where: { id: instructionId },
+        include: {
+          machine: true,
+          versions: {
+            orderBy: { version: "desc" }
+          }
+        }
+      });
+
+      if (!instruction) {
+        throw new AppError(404, "INSTRUCTION_NOT_FOUND", `Instruction ${instructionId} not found`);
+      }
+
+      assertLineScope(req, instruction.machine.line);
+
+      const targetVersion = instruction.versions.find((version) => version.version === targetVersionNumber);
+      if (!targetVersion) {
+        throw new AppError(
+          404,
+          "INSTRUCTION_VERSION_NOT_FOUND",
+          `Instruction ${instructionId} version ${targetVersionNumber} not found`
+        );
+      }
+
+      let baseVersionNumber: number;
+      if (!query.baseVersion || query.baseVersion === "previous") {
+        baseVersionNumber = targetVersionNumber - 1;
+      } else {
+        const parsedBaseVersion = Number.parseInt(query.baseVersion, 10);
+        if (!Number.isFinite(parsedBaseVersion) || parsedBaseVersion <= 0) {
+          throw new AppError(
+            422,
+            "INVALID_BASE_VERSION",
+            "baseVersion must be \"previous\" or a positive version number"
+          );
+        }
+        baseVersionNumber = parsedBaseVersion;
+      }
+
+      const baseVersion = instruction.versions.find((version) => version.version === baseVersionNumber);
+      if (!baseVersion) {
+        throw new AppError(
+          404,
+          "BASE_VERSION_NOT_FOUND",
+          `Instruction ${instructionId} base version ${baseVersionNumber} not found`
+        );
+      }
+
+      const changes = diffInstructionContent(baseVersion.content, targetVersion.content);
+
+      res.status(200).json({
+        instructionId: instruction.id,
+        baseVersion: {
+          version: baseVersion.version,
+          status: baseVersion.status,
+          publishedAt: baseVersion.publishedAt
+        },
+        targetVersion: {
+          version: targetVersion.version,
+          status: targetVersion.status,
+          publishedAt: targetVersion.publishedAt
+        },
+        summary: {
+          changedPaths: changes.length
+        },
+        changes
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 workInstructionRouter.post(
   "/work-instructions/:instructionId/publish",
@@ -221,6 +438,12 @@ workInstructionRouter.post(
 
       const nextVersionNumber = (instruction.versions[0]?.version ?? 0) + 1;
       const dueAt = addDays(new Date(), body.dueInDays);
+      const normalizedContent = body.content;
+      const previousPublishedVersion = instruction.versions.find((version) => version.status === InstructionVersionStatus.published);
+      const precomputedDiff = previousPublishedVersion
+        ? diffInstructionContent(previousPublishedVersion.content, normalizedContent)
+        : diffInstructionContent({}, normalizedContent);
+      const normalizedChangeSummary = body.changeSummary?.trim() || null;
 
       const published = await prisma.$transaction(async (tx) => {
         const archiveResult = await tx.instructionVersion.updateMany({
@@ -238,7 +461,8 @@ workInstructionRouter.post(
             workInstructionId: instruction.id,
             version: nextVersionNumber,
             status: InstructionVersionStatus.published,
-            content: body.content as object,
+            content: normalizedContent as Prisma.InputJsonValue,
+            changeSummary: normalizedChangeSummary,
             publishedAt: new Date(),
             approvedById: auth.user.id
           }
@@ -320,7 +544,9 @@ workInstructionRouter.post(
             instructionVersionId: version.id,
             version: version.version,
             line: instruction.machine.line,
-            archivedVersions: archiveResult.count
+            archivedVersions: archiveResult.count,
+            changeSummary: normalizedChangeSummary,
+            changedPaths: precomputedDiff.length
           }
         });
 
@@ -345,7 +571,13 @@ workInstructionRouter.post(
           versionId: version.id,
           version: version.version,
           publishedAt: version.publishedAt,
+          changeSummary: version.changeSummary,
           archivedVersions: archiveResult.count,
+          diffSummary: {
+            baseVersion: previousPublishedVersion?.version ?? null,
+            targetVersion: version.version,
+            changedPaths: precomputedDiff.length
+          },
           retraining: {
             enabled: body.assignRetraining,
             dueAt: body.assignRetraining ? dueAt : null,

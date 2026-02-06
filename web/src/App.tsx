@@ -38,6 +38,10 @@ const MesPlannerPage = lazy(async () => ({
   default: (await import("@/features/mes/mes-planner-page")).MesPlannerPage
 }));
 
+const HandoverPrintPage = lazy(async () => ({
+  default: (await import("@/features/mes/handover-print-page")).HandoverPrintPage
+}));
+
 const NotFoundPage = lazy(async () => ({
   default: (await import("@/pages/not-found-page")).NotFoundPage
 }));
@@ -66,6 +70,7 @@ export default function App(): ReactElement {
                   <Route index element={<Navigate to="/mes" replace />} />
                   <Route path="/mes" element={<MesPage />} />
                   <Route path="/mes/planner" element={<MesPlannerPage />} />
+                  <Route path="/mes/planner/handover/:handoverId/print" element={<HandoverPrintPage />} />
                   <Route path="/training" element={<TrainingPage />} />
                   <Route path="/training/skills" element={<SkillsPage />} />
                   <Route path="/training/instructions/:instructionId" element={<InstructionPage />} />

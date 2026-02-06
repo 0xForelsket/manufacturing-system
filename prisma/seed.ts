@@ -14,13 +14,16 @@ export async function seedDatabase(): Promise<{
   lotId: string;
 }> {
   await prisma.userScope.deleteMany();
+  await prisma.userPreference.deleteMany();
   await prisma.auditEvent.deleteMany();
   await prisma.eSignature.deleteMany();
   await prisma.workerHeartbeat.deleteMany();
   await prisma.shiftHandoverEntry.deleteMany();
   await prisma.shiftHandover.deleteMany();
+  await prisma.shiftHandoverTemplate.deleteMany();
   await prisma.exceptionEscalationEvent.deleteMany();
   await prisma.exceptionEscalationPolicy.deleteMany();
+  await prisma.mesPlannerTemplate.deleteMany();
   await prisma.integrationSyncJob.deleteMany();
   await prisma.pmTask.deleteMany();
   await prisma.maintenanceWindow.deleteMany();
@@ -110,6 +113,38 @@ export async function seedDatabase(): Promise<{
     ]
   });
 
+  await prisma.userPreference.createMany({
+    data: [
+      {
+        userId: operator.id,
+        line: "Line A",
+        namespace: "mes.dashboard.layout",
+        payload: {
+          showMyWorkFirst: true,
+          compactCards: false
+        }
+      },
+      {
+        userId: supervisor.id,
+        line: "Line A",
+        namespace: "mes.exception.saved_filters",
+        payload: {
+          filters: [
+            {
+              key: "line_a_open_owned",
+              name: "Open and owned",
+              criteria: {
+                status: "open",
+                ownerMode: "me",
+                includeSnoozed: false
+              }
+            }
+          ]
+        }
+      }
+    ]
+  });
+
   const machine = await prisma.machine.create({
     data: {
       id: "M-100",
@@ -129,6 +164,23 @@ export async function seedDatabase(): Promise<{
   await prisma.instructionVersion.create({
     data: {
       workInstructionId: instruction.id,
+      version: 2,
+      status: InstructionVersionStatus.archived,
+      content: {
+        steps: [
+          { order: 1, text: "Verify machine guard position" },
+          { order: 2, text: "Confirm pressure range" }
+        ]
+      },
+      changeSummary: "Legacy baseline before startup verification expansion.",
+      approvedById: supervisor.id,
+      publishedAt: new Date(Date.now() - 1000 * 60 * 60 * 24)
+    }
+  });
+
+  await prisma.instructionVersion.create({
+    data: {
+      workInstructionId: instruction.id,
       version: 3,
       status: InstructionVersionStatus.published,
       content: {
@@ -138,6 +190,7 @@ export async function seedDatabase(): Promise<{
           { order: 3, text: "Run test cycle and verify output" }
         ]
       },
+      changeSummary: "Added explicit test-cycle verification step.",
       approvedById: supervisor.id,
       publishedAt: new Date()
     }
@@ -172,6 +225,48 @@ export async function seedDatabase(): Promise<{
       escalationIntervalMinutes: 30,
       escalationRoles: ["supervisor", "department_manager", "plant_admin"],
       active: true,
+      createdByUserId: supervisor.id,
+      updatedByUserId: supervisor.id
+    }
+  });
+
+  await prisma.mesPlannerTemplate.create({
+    data: {
+      line: machine.line,
+      name: "Line A Morning Ramp",
+      description: "Default morning ramp setup for filler line.",
+      scheduleDefaults: {
+        machineId: "M-100",
+        priority: 3,
+        plannedDurationMinutes: 180,
+        schedulerNote: "Morning startup template"
+      },
+      createdByUserId: supervisor.id,
+      updatedByUserId: supervisor.id
+    }
+  });
+
+  await prisma.shiftHandoverTemplate.create({
+    data: {
+      line: machine.line,
+      name: "Shift A Standard Handover",
+      shiftCode: "A",
+      durationMinutes: 480,
+      summaryTemplate: "Review safety, quality deviations, and unresolved exceptions.",
+      entryTemplates: [
+        {
+          category: "operations",
+          priority: "medium",
+          title: "Production status checkpoint",
+          details: "Capture run-rate and blockers for incoming shift."
+        },
+        {
+          category: "quality",
+          priority: "high",
+          title: "Quality hold review",
+          details: "List open holds or nonconformances requiring carry-forward."
+        }
+      ],
       createdByUserId: supervisor.id,
       updatedByUserId: supervisor.id
     }
@@ -261,6 +356,7 @@ export async function seedDatabase(): Promise<{
       title: "Warm-up delay risk",
       description: "Potential startup slip due to extended warm-up cycle.",
       raisedByUserId: supervisor.id,
+      ownerUserId: supervisor.id,
       ackDueAt: new Date(Date.now() + escalationPolicy.acknowledgeWithinMinutes * 60 * 1000),
       resolveDueAt: new Date(Date.now() + escalationPolicy.resolveWithinMinutes * 60 * 1000)
     }

@@ -38,10 +38,12 @@ import type {
   MesChangeoverStandardCreateResponse,
   MesChangeoverStandardListResponse,
   MesChangeoverStandardUpdateResponse,
+  MesDispatchBulkScheduleResponse,
   MesCurrentShiftHandoverResponse,
   MesDispatchBoardResponse,
   MesExceptionEscalationListResponse,
   MesExceptionEscalationPolicyResponse,
+  MesPlannerTemplateListResponse,
   MesMaintenanceWindowCreateResponse,
   MesMaintenanceWindowListResponse,
   MesMaintenanceWindowUpdateResponse,
@@ -52,7 +54,8 @@ import type {
   MesShiftHandoverDetailResponse,
   MesShiftHandoverEntryCreateResponse,
   MesShiftHandoverListResponse,
-  MesShiftHandoverSignoffResponse
+  MesShiftHandoverSignoffResponse,
+  MesShiftHandoverTemplateListResponse
 } from "@/lib/api-types";
 import { hasSessionPermission } from "@/lib/permissions";
 
@@ -168,8 +171,21 @@ export function MesPlannerPage(): ReactElement {
     floorToSlotAnchor(dayjs()).toISOString()
   );
   const timelineAnchor = dayjs(timelineAnchorIso);
+  const [heatmapEnabled, setHeatmapEnabled] = useState(true);
+  const [selectedWorkOrderIds, setSelectedWorkOrderIds] = useState<string[]>([]);
 
   const [draggedWorkOrderId, setDraggedWorkOrderId] = useState<string | null>(null);
+  const [bulkScheduleMachineId, setBulkScheduleMachineId] = useState("");
+  const [bulkScheduleStartAt, setBulkScheduleStartAt] = useState("");
+  const [bulkScheduleDuration, setBulkScheduleDuration] = useState("");
+  const [bulkScheduleDueAt, setBulkScheduleDueAt] = useState("");
+  const [bulkSchedulePriority, setBulkSchedulePriority] = useState("");
+  const [bulkScheduleNote, setBulkScheduleNote] = useState("");
+  const [bulkScheduleDryRun, setBulkScheduleDryRun] = useState(true);
+
+  const [plannerTemplateName, setPlannerTemplateName] = useState("");
+  const [plannerTemplateDescription, setPlannerTemplateDescription] = useState("");
+  const [selectedPlannerTemplateId, setSelectedPlannerTemplateId] = useState("");
 
   const [standardName, setStandardName] = useState("");
   const [standardMachineId, setStandardMachineId] = useState("");
@@ -205,6 +221,7 @@ export function MesPlannerPage(): ReactElement {
   const [policyFormDirty, setPolicyFormDirty] = useState(false);
 
   const [handoverShiftCode, setHandoverShiftCode] = useState<"A" | "B" | "C">("A");
+  const [handoverTemplateId, setHandoverTemplateId] = useState("");
   const [handoverStartedAt, setHandoverStartedAt] = useState(() =>
     dayjs().startOf("hour").format("YYYY-MM-DDTHH:mm")
   );
@@ -229,6 +246,18 @@ export function MesPlannerPage(): ReactElement {
           line: selectedLine,
           includeCompleted: "true",
           limit: "150"
+        }).toString()}`
+      )
+  });
+
+  const plannerTemplatesQuery = useQuery({
+    queryKey: ["mes-planner-templates", selectedLine],
+    enabled: selectedLine.length > 0,
+    queryFn: () =>
+      apiFetch<MesPlannerTemplateListResponse>(
+        `/mes/planner/templates?${new URLSearchParams({
+          line: selectedLine,
+          limit: "100"
         }).toString()}`
       )
   });
@@ -315,6 +344,18 @@ export function MesPlannerPage(): ReactElement {
       )
   });
 
+  const handoverTemplatesQuery = useQuery({
+    queryKey: ["mes-handover-templates", selectedLine],
+    enabled: selectedLine.length > 0,
+    queryFn: () =>
+      apiFetch<MesShiftHandoverTemplateListResponse>(
+        `/mes/handovers/templates?${new URLSearchParams({
+          line: selectedLine,
+          limit: "100"
+        }).toString()}`
+      )
+  });
+
   const currentHandoverQuery = useQuery({
     queryKey: ["mes-handovers-current", selectedLine],
     enabled: selectedLine.length > 0,
@@ -383,6 +424,98 @@ export function MesPlannerPage(): ReactElement {
         return;
       }
       toast.error("Planner schedule update failed", { description: "Unexpected scheduling error." });
+    }
+  });
+
+  const bulkScheduleMutation = useMutation({
+    mutationFn: () => {
+      const parsedDuration = Number.parseInt(bulkScheduleDuration, 10);
+      const parsedPriority = Number.parseInt(bulkSchedulePriority, 10);
+      const plannedDurationMinutes = Number.isFinite(parsedDuration) ? Math.max(5, Math.min(1_440, parsedDuration)) : undefined;
+      const priority = Number.isFinite(parsedPriority) ? Math.max(1, Math.min(5, parsedPriority)) : undefined;
+      return apiFetch<MesDispatchBulkScheduleResponse>("/mes/dispatch/work-orders/bulk-schedule", {
+        method: "POST",
+        body: {
+          line: selectedLine,
+          dryRun: bulkScheduleDryRun,
+          items: activeSelectedWorkOrderIds.map((workOrderId) => ({
+            workOrderId,
+            machineId: bulkScheduleMachineId.trim() || undefined,
+            scheduledStartAt: bulkScheduleStartAt ? new Date(bulkScheduleStartAt).toISOString() : undefined,
+            plannedDurationMinutes,
+            dueAt: bulkScheduleDueAt ? new Date(bulkScheduleDueAt).toISOString() : undefined,
+            priority,
+            schedulerNote: bulkScheduleNote.trim() || undefined
+          }))
+        }
+      });
+    },
+    onSuccess: (result) => {
+      toast.success("Bulk scheduling complete", {
+        description: `${result.summary.success} succeeded, ${result.summary.failed} failed (${result.dryRun ? "dry run" : "applied"}).`
+      });
+      if (!result.dryRun) {
+        setSelectedWorkOrderIds([]);
+      }
+      void queryClient.invalidateQueries({ queryKey: ["mes-planner-dispatch", selectedLine] });
+    },
+    onError: (error) => {
+      if (isApiRequestError(error)) {
+        toast.error("Bulk scheduling failed", { description: error.message });
+        return;
+      }
+      toast.error("Bulk scheduling failed", { description: "Unexpected bulk scheduling error." });
+    }
+  });
+
+  const createPlannerTemplateMutation = useMutation({
+    mutationFn: () =>
+      apiFetch("/mes/planner/templates", {
+        method: "POST",
+        body: {
+          line: selectedLine,
+          name: plannerTemplateName.trim(),
+          description: plannerTemplateDescription.trim() || undefined,
+          scheduleDefaults: {
+            machineId: bulkScheduleMachineId.trim() || null,
+            scheduledStartAt: bulkScheduleStartAt ? new Date(bulkScheduleStartAt).toISOString() : null,
+            plannedDurationMinutes: bulkScheduleDuration ? Number.parseInt(bulkScheduleDuration, 10) : null,
+            dueAt: bulkScheduleDueAt ? new Date(bulkScheduleDueAt).toISOString() : null,
+            priority: bulkSchedulePriority ? Number.parseInt(bulkSchedulePriority, 10) : null,
+            schedulerNote: bulkScheduleNote.trim() || null
+          }
+        }
+      }),
+    onSuccess: () => {
+      toast.success("Planner template saved");
+      setPlannerTemplateName("");
+      setPlannerTemplateDescription("");
+      void plannerTemplatesQuery.refetch();
+    },
+    onError: (error) => {
+      if (isApiRequestError(error)) {
+        toast.error("Could not save template", { description: error.message });
+        return;
+      }
+      toast.error("Could not save template", { description: "Unexpected template save error." });
+    }
+  });
+
+  const deletePlannerTemplateMutation = useMutation({
+    mutationFn: (templateId: string) =>
+      apiFetch(`/mes/planner/templates/${templateId}`, {
+        method: "DELETE"
+      }),
+    onSuccess: () => {
+      toast.success("Planner template deleted");
+      void plannerTemplatesQuery.refetch();
+    },
+    onError: (error) => {
+      if (isApiRequestError(error)) {
+        toast.error("Could not delete template", { description: error.message });
+        return;
+      }
+      toast.error("Could not delete template", { description: "Unexpected template delete error." });
     }
   });
 
@@ -695,6 +828,7 @@ export function MesPlannerPage(): ReactElement {
         method: "POST",
         body: {
           line: selectedLine,
+          templateId: handoverTemplateId || undefined,
           shiftCode: handoverShiftCode,
           startedAt: new Date(handoverStartedAt).toISOString(),
           endedAt: new Date(handoverEndedAt).toISOString(),
@@ -706,6 +840,7 @@ export function MesPlannerPage(): ReactElement {
         description: `${created.shiftCode} shift draft is ready for entries.`
       });
       setHandoverSummary("");
+      setHandoverTemplateId("");
       setSelectedHandoverId(created.handoverId);
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: ["mes-handovers", selectedLine] }),
@@ -804,6 +939,14 @@ export function MesPlannerPage(): ReactElement {
   const escalationEvents = useMemo(
     () => escalationEventsQuery.data?.items ?? [],
     [escalationEventsQuery.data?.items]
+  );
+  const plannerTemplates = useMemo(
+    () => plannerTemplatesQuery.data?.items ?? [],
+    [plannerTemplatesQuery.data?.items]
+  );
+  const handoverTemplates = useMemo(
+    () => handoverTemplatesQuery.data?.items ?? [],
+    [handoverTemplatesQuery.data?.items]
   );
   const handovers = useMemo(() => handoversQuery.data?.items ?? [], [handoversQuery.data?.items]);
   const currentHandover = currentHandoverQuery.data?.handover ?? null;
@@ -919,6 +1062,43 @@ export function MesPlannerPage(): ReactElement {
     return mapping;
   }, [machineRows, openPmLockTasks]);
 
+  const activeSelectedWorkOrderIds = selectedWorkOrderIds.filter((workOrderId) =>
+    dispatchItems.some((item) => item.workOrderId === workOrderId)
+  );
+
+  function toggleWorkOrderSelection(workOrderId: string): void {
+    setSelectedWorkOrderIds((current) =>
+      current.includes(workOrderId)
+        ? current.filter((value) => value !== workOrderId)
+        : [...current, workOrderId]
+    );
+  }
+
+  function applySelectedPlannerTemplate(templateId: string): void {
+    setSelectedPlannerTemplateId(templateId);
+    const template = plannerTemplates.find((item) => item.templateId === templateId);
+    if (!template || !template.scheduleDefaults || typeof template.scheduleDefaults !== "object") {
+      return;
+    }
+    const defaults = template.scheduleDefaults as Record<string, unknown>;
+    setBulkScheduleMachineId(typeof defaults.machineId === "string" ? defaults.machineId : "");
+    setBulkScheduleStartAt(
+      typeof defaults.scheduledStartAt === "string"
+        ? dayjs(defaults.scheduledStartAt).format("YYYY-MM-DDTHH:mm")
+        : ""
+    );
+    setBulkScheduleDuration(
+      typeof defaults.plannedDurationMinutes === "number" ? String(defaults.plannedDurationMinutes) : ""
+    );
+    setBulkScheduleDueAt(
+      typeof defaults.dueAt === "string" ? dayjs(defaults.dueAt).format("YYYY-MM-DDTHH:mm") : ""
+    );
+    setBulkSchedulePriority(
+      typeof defaults.priority === "number" ? String(defaults.priority) : ""
+    );
+    setBulkScheduleNote(typeof defaults.schedulerNote === "string" ? defaults.schedulerNote : "");
+  }
+
   function findWorkOrder(workOrderId: string): (typeof dispatchItems)[number] | undefined {
     return dispatchItems.find((item) => item.workOrderId === workOrderId);
   }
@@ -1008,7 +1188,9 @@ export function MesPlannerPage(): ReactElement {
                 pmTasksQuery.refetch(),
                 escalationPolicyQuery.refetch(),
                 escalationEventsQuery.refetch(),
+                plannerTemplatesQuery.refetch(),
                 handoversQuery.refetch(),
+                handoverTemplatesQuery.refetch(),
                 currentHandoverQuery.refetch(),
                 activeSelectedHandoverId ? selectedHandoverQuery.refetch() : Promise.resolve()
               ]);
@@ -1067,6 +1249,14 @@ export function MesPlannerPage(): ReactElement {
             <Badge variant="outline" className="h-10 px-3 text-xs">
               {dispatchQuery.data?.summary.maintenanceWindows ?? 0} maintenance · {dispatchQuery.data?.summary.pmLockouts ?? 0} PM lockouts
             </Badge>
+            <label className="inline-flex h-10 items-center gap-2 rounded-md border border-zinc-300 px-3 text-xs text-zinc-700">
+              <input
+                type="checkbox"
+                checked={heatmapEnabled}
+                onChange={(event) => setHeatmapEnabled(event.target.checked)}
+              />
+              Conflict heatmap
+            </label>
             <Button
               type="button"
               variant="outline"
@@ -1096,22 +1286,145 @@ export function MesPlannerPage(): ReactElement {
               </>
             ) : null}
 
+            <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-medium text-zinc-700">Bulk Reschedule</p>
+                <label className="flex items-center gap-2 text-xs text-zinc-700">
+                  <input
+                    type="checkbox"
+                    checked={bulkScheduleDryRun}
+                    onChange={(event) => setBulkScheduleDryRun(event.target.checked)}
+                  />
+                  Dry run
+                </label>
+              </div>
+              <div className="mt-2 grid gap-2 md:grid-cols-3">
+                <Input
+                  value={bulkScheduleMachineId}
+                  onChange={(event) => setBulkScheduleMachineId(event.target.value)}
+                  placeholder="Machine ID (optional)"
+                />
+                <Input
+                  type="datetime-local"
+                  value={bulkScheduleStartAt}
+                  onChange={(event) => setBulkScheduleStartAt(event.target.value)}
+                />
+                <Input
+                  type="number"
+                  min={5}
+                  max={1440}
+                  value={bulkScheduleDuration}
+                  onChange={(event) => setBulkScheduleDuration(event.target.value)}
+                  placeholder="Duration minutes"
+                />
+              </div>
+              <div className="mt-2 grid gap-2 md:grid-cols-[1fr_140px_1fr_auto]">
+                <Input
+                  type="datetime-local"
+                  value={bulkScheduleDueAt}
+                  onChange={(event) => setBulkScheduleDueAt(event.target.value)}
+                  placeholder="Due at"
+                />
+                <Input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={bulkSchedulePriority}
+                  onChange={(event) => setBulkSchedulePriority(event.target.value)}
+                  placeholder="Priority"
+                />
+                <Input
+                  value={bulkScheduleNote}
+                  onChange={(event) => setBulkScheduleNote(event.target.value)}
+                  placeholder="Scheduler note"
+                />
+                <Button
+                  type="button"
+                  disabled={bulkScheduleMutation.isPending || activeSelectedWorkOrderIds.length === 0}
+                  onClick={() => void bulkScheduleMutation.mutateAsync()}
+                >
+                  Apply To {activeSelectedWorkOrderIds.length}
+                </Button>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
+              <p className="text-xs font-medium text-zinc-700">Planner Templates</p>
+              <div className="mt-2 grid gap-2 md:grid-cols-[1fr_1fr_auto]">
+                <Input
+                  value={plannerTemplateName}
+                  onChange={(event) => setPlannerTemplateName(event.target.value)}
+                  placeholder="Template name"
+                />
+                <Input
+                  value={plannerTemplateDescription}
+                  onChange={(event) => setPlannerTemplateDescription(event.target.value)}
+                  placeholder="Description (optional)"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={createPlannerTemplateMutation.isPending || !plannerTemplateName.trim()}
+                  onClick={() => void createPlannerTemplateMutation.mutateAsync()}
+                >
+                  Save Template
+                </Button>
+              </div>
+              <div className="mt-2 grid gap-2 md:grid-cols-[1fr_auto_auto]">
+                <Select value={selectedPlannerTemplateId || "__none"} onValueChange={(value) => applySelectedPlannerTemplate(value === "__none" ? "" : value)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select template" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none">No template selected</SelectItem>
+                    {plannerTemplates.map((template) => (
+                      <SelectItem key={template.templateId} value={template.templateId}>
+                        {template.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!selectedPlannerTemplateId}
+                  onClick={() => applySelectedPlannerTemplate(selectedPlannerTemplateId)}
+                >
+                  Apply Template
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={deletePlannerTemplateMutation.isPending || !selectedPlannerTemplateId}
+                  onClick={() => void deletePlannerTemplateMutation.mutateAsync(selectedPlannerTemplateId)}
+                >
+                  Delete
+                </Button>
+              </div>
+            </div>
+
             <div className="rounded-lg border border-dashed border-zinc-300 bg-zinc-50 p-3">
               <p className="text-xs font-medium text-zinc-700">Unscheduled Backlog</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {backlogItems.length > 0 ? (
                   backlogItems.map((item) => (
-                    <button
-                      key={item.workOrderId}
-                      type="button"
-                      draggable
-                      onDragStart={() => setDraggedWorkOrderId(item.workOrderId)}
-                      onDragEnd={() => setDraggedWorkOrderId(null)}
-                      className="inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-800"
-                    >
-                      <GripVertical className="h-3 w-3 text-zinc-500" />
-                      {item.orderCode} · P{item.priority}
-                    </button>
+                    <div key={item.workOrderId} className="inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-800">
+                      <input
+                        type="checkbox"
+                        checked={selectedWorkOrderIds.includes(item.workOrderId)}
+                        onChange={() => toggleWorkOrderSelection(item.workOrderId)}
+                      />
+                      <button
+                        type="button"
+                        draggable
+                        onDragStart={() => setDraggedWorkOrderId(item.workOrderId)}
+                        onDragEnd={() => setDraggedWorkOrderId(null)}
+                        className="inline-flex items-center gap-1"
+                      >
+                        <GripVertical className="h-3 w-3 text-zinc-500" />
+                        {item.orderCode} · P{item.priority}
+                      </button>
+                    </div>
                   ))
                 ) : (
                   <p className="text-xs text-zinc-500">No unscheduled planned work orders.</p>
@@ -1167,11 +1480,14 @@ export function MesPlannerPage(): ReactElement {
                         const blockedByMaintenance =
                           maintenanceSlotsByMachine.get(machineId)?.has(slotIndex) ?? false;
                         const blockedByPm = machineLockTasks.length > 0;
+                        const hasConflict = heatmapEnabled && orders.some((order) => order.conflictWorkOrderIds.length > 0);
                         const cellClass = blockedByPm
                           ? "min-h-12 border-l border-zinc-100 bg-red-50/30 p-1"
                           : blockedByMaintenance
                             ? "min-h-12 border-l border-zinc-100 bg-amber-50/40 p-1"
-                            : "min-h-12 border-l border-zinc-100 p-1";
+                            : hasConflict
+                              ? "min-h-12 border-l border-zinc-100 bg-orange-50/40 p-1"
+                              : "min-h-12 border-l border-zinc-100 p-1";
 
                         return (
                           <div
@@ -1191,7 +1507,12 @@ export function MesPlannerPage(): ReactElement {
                                   draggable
                                   onDragStart={() => setDraggedWorkOrderId(item.workOrderId)}
                                   onDragEnd={() => setDraggedWorkOrderId(null)}
-                                  className="w-full rounded border border-blue-300 bg-blue-50 px-1 py-1 text-left text-[10px] text-blue-800"
+                                  onClick={() => toggleWorkOrderSelection(item.workOrderId)}
+                                  className={`w-full rounded border px-1 py-1 text-left text-[10px] ${
+                                    selectedWorkOrderIds.includes(item.workOrderId)
+                                      ? "border-blue-600 bg-blue-100 text-blue-900"
+                                      : "border-blue-300 bg-blue-50 text-blue-800"
+                                  }`}
                                 >
                                   <p className="truncate font-medium">{item.orderCode}</p>
                                   <p className="truncate">
@@ -1583,6 +1904,37 @@ export function MesPlannerPage(): ReactElement {
             <CardContent className="space-y-3">
               {canPlan ? (
                 <>
+                  <Select
+                    value={handoverTemplateId || "__none"}
+                    onValueChange={(value) => {
+                      const nextValue = value === "__none" ? "" : value;
+                      setHandoverTemplateId(nextValue);
+                      const template = handoverTemplates.find((item) => item.templateId === nextValue);
+                      if (!template) {
+                        return;
+                      }
+                      setHandoverShiftCode(template.shiftCode as "A" | "B" | "C");
+                      const start = handoverStartedAt
+                        ? dayjs(handoverStartedAt)
+                        : dayjs().startOf("hour");
+                      setHandoverEndedAt(start.add(template.durationMinutes, "minute").format("YYYY-MM-DDTHH:mm"));
+                      if (template.summaryTemplate) {
+                        setHandoverSummary(template.summaryTemplate);
+                      }
+                    }}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Handover template (optional)" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none">No template</SelectItem>
+                      {handoverTemplates.map((template) => (
+                        <SelectItem key={template.templateId} value={template.templateId}>
+                          {template.name} · Shift {template.shiftCode} · {template.durationMinutes}m
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <div className="grid gap-2 sm:grid-cols-3">
                     <Select value={handoverShiftCode} onValueChange={(value) => setHandoverShiftCode(value as "A" | "B" | "C")}>
                       <SelectTrigger>
@@ -1659,9 +2011,16 @@ export function MesPlannerPage(): ReactElement {
                     <p className="font-medium text-zinc-800">
                       Shift {selectedHandover.shiftCode} · {dayjs(selectedHandover.startedAt).format("MMM D HH:mm")} - {dayjs(selectedHandover.endedAt).format("HH:mm")}
                     </p>
-                    <Badge variant="outline">
-                      {selectedHandover.status}
-                    </Badge>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline">
+                        {selectedHandover.status}
+                      </Badge>
+                      <Button asChild size="sm" variant="outline">
+                        <Link to={`/mes/planner/handover/${selectedHandover.handoverId}/print`} target="_blank" rel="noreferrer">
+                          Print Summary
+                        </Link>
+                      </Button>
+                    </div>
                   </div>
                   {selectedHandover.entries?.length ? (
                     <div className="space-y-1">
@@ -1672,6 +2031,22 @@ export function MesPlannerPage(): ReactElement {
                             {entry.category} · {entry.priority}
                             {entry.exception ? ` · ${entry.exception.status}` : ""}
                           </p>
+                          {entry.exception ? (
+                            <div className="mt-1">
+                              <Badge
+                                variant="outline"
+                                className={
+                                  dayjs().diff(entry.exception.createdAt, "hour") >= 24
+                                    ? "border-red-300 bg-red-50 text-red-700"
+                                    : dayjs().diff(entry.exception.createdAt, "hour") >= 8
+                                      ? "border-amber-300 bg-amber-50 text-amber-700"
+                                      : "border-zinc-300 bg-zinc-100 text-zinc-700"
+                                }
+                              >
+                                Exception age {dayjs().diff(entry.exception.createdAt, "hour")}h
+                              </Badge>
+                            </div>
+                          ) : null}
                         </div>
                       ))}
                     </div>

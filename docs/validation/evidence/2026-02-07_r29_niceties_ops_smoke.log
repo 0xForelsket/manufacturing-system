@@ -1,0 +1,7 @@
+$ tsx scripts/ops/smoke-check.ts
+{"level":30,"time":"2026-02-06T21:13:25.838Z","service":"mes-api","reqId":"7851ac14-cf9a-4322-9f67-8bfa3a77b0e1","req":{"method":"GET","url":"/api/v1/health"},"res":{"statusCode":200},"responseTime":2,"msg":"request completed"}
+{"level":30,"time":"2026-02-06T21:13:25.855Z","service":"mes-api","reqId":"e9daed4b-5e3a-464c-9511-18216cad8f7f","req":{"method":"GET","url":"/api/v1/metrics"},"res":{"statusCode":200},"responseTime":3,"msg":"request completed"}
+{"level":30,"time":"2026-02-06T21:13:25.939Z","service":"mes-api","reqId":"508d7e9a-a930-4729-85e9-6d6efd32b2d0","req":{"method":"GET","url":"/api/v1/health/ready"},"res":{"statusCode":200},"responseTime":99,"msg":"request completed"}
+PASS /health -> 200
+PASS /health/ready -> 200
+PASS /metrics -> 200
