@@ -30,42 +30,192 @@ async function resolveLineForEntity(entityType: string, entityId: string): Promi
     return instruction.machine.line;
   }
 
-  if (entityType === "issue") {
-    const issue = await prisma.issue.findUnique({
+  if (entityType === "skill") {
+    const skill = await prisma.skill.findUnique({
       where: { id: entityId },
-      include: { machine: true }
+      select: { line: true }
     });
 
-    if (!issue) {
-      throw new AppError(404, "ENTITY_NOT_FOUND", `Issue ${entityId} not found`);
+    if (!skill) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `Skill ${entityId} not found`);
     }
 
-    return issue.machine.line;
+    return skill.line;
   }
 
-  if (entityType === "form_submission") {
-    const submission = await prisma.formSubmission.findUnique({
+  if (entityType === "skill_assignment") {
+    const assignment = await prisma.skillAssignment.findUnique({
       where: { id: entityId },
-      include: { machine: true }
+      select: { line: true }
     });
 
-    if (!submission) {
-      throw new AppError(404, "ENTITY_NOT_FOUND", `Form submission ${entityId} not found`);
+    if (!assignment) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `Skill assignment ${entityId} not found`);
     }
 
-    return submission.machine.line;
+    return assignment.line;
   }
 
-  if (entityType === "feed_post") {
-    const post = await prisma.feedPost.findUnique({
-      where: { id: entityId }
+  if (entityType === "work_order") {
+    const workOrder = await prisma.workOrder.findUnique({
+      where: { id: entityId },
+      select: { line: true }
     });
 
-    if (!post) {
-      throw new AppError(404, "ENTITY_NOT_FOUND", `Feed post ${entityId} not found`);
+    if (!workOrder) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `Work order ${entityId} not found`);
     }
 
-    return post.line;
+    return workOrder.line;
+  }
+
+  if (entityType === "work_order_operation") {
+    const operation = await prisma.workOrderOperation.findUnique({
+      where: { id: entityId },
+      select: {
+        workOrder: {
+          select: {
+            line: true
+          }
+        }
+      }
+    });
+
+    if (!operation) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `Work order operation ${entityId} not found`);
+    }
+
+    return operation.workOrder.line;
+  }
+
+  if (entityType === "downtime_event") {
+    const event = await prisma.downtimeEvent.findUnique({
+      where: { id: entityId },
+      select: { line: true }
+    });
+
+    if (!event) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `Downtime event ${entityId} not found`);
+    }
+
+    return event.line;
+  }
+
+  if (entityType === "quality_check") {
+    const qualityCheck = await prisma.qualityCheck.findUnique({
+      where: { id: entityId },
+      select: { line: true }
+    });
+
+    if (!qualityCheck) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `Quality check ${entityId} not found`);
+    }
+
+    return qualityCheck.line;
+  }
+
+  if (entityType === "nonconformance") {
+    const nonconformance = await prisma.nonconformance.findUnique({
+      where: { id: entityId },
+      select: { line: true }
+    });
+
+    if (!nonconformance) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `Nonconformance ${entityId} not found`);
+    }
+
+    return nonconformance.line;
+  }
+
+  if (entityType === "mes_exception") {
+    const mesException = await prisma.mesException.findUnique({
+      where: { id: entityId },
+      select: { line: true }
+    });
+
+    if (!mesException) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `MES exception ${entityId} not found`);
+    }
+
+    return mesException.line;
+  }
+
+  if (entityType === "changeover_standard") {
+    const standard = await prisma.changeoverStandard.findUnique({
+      where: { id: entityId },
+      select: { line: true }
+    });
+
+    if (!standard) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `Changeover standard ${entityId} not found`);
+    }
+
+    return standard.line;
+  }
+
+  if (entityType === "changeover_run") {
+    const run = await prisma.changeoverRun.findUnique({
+      where: { id: entityId },
+      select: { line: true }
+    });
+
+    if (!run) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `Changeover run ${entityId} not found`);
+    }
+
+    return run.line;
+  }
+
+  if (entityType === "maintenance_window") {
+    const window = await prisma.maintenanceWindow.findUnique({
+      where: { id: entityId },
+      select: { line: true }
+    });
+
+    if (!window) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `Maintenance window ${entityId} not found`);
+    }
+
+    return window.line;
+  }
+
+  if (entityType === "pm_task") {
+    const pmTask = await prisma.pmTask.findUnique({
+      where: { id: entityId },
+      select: { line: true }
+    });
+
+    if (!pmTask) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `PM task ${entityId} not found`);
+    }
+
+    return pmTask.line;
+  }
+
+  if (entityType === "material_lot") {
+    const lot = await prisma.materialLot.findUnique({
+      where: { id: entityId },
+      select: { line: true }
+    });
+
+    if (!lot) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `Material lot ${entityId} not found`);
+    }
+
+    return lot.line;
+  }
+
+  if (entityType === "integration_sync_job") {
+    const job = await prisma.integrationSyncJob.findUnique({
+      where: { id: entityId },
+      select: { line: true }
+    });
+
+    if (!job) {
+      throw new AppError(404, "ENTITY_NOT_FOUND", `Integration sync job ${entityId} not found`);
+    }
+
+    return job.line;
   }
 
   throw new AppError(400, "UNSUPPORTED_ENTITY_TYPE", `Audit lookup for entity type ${entityType} is not supported`);

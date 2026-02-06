@@ -15,6 +15,12 @@ const getParamsSchema = z.object({
   instructionId: z.string().min(1)
 });
 
+const listQuerySchema = z.object({
+  line: z.string().min(1),
+  machineId: z.string().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50)
+});
+
 const signatureBodySchema = z.object({
   method: z.nativeEnum(SignatureMethod),
   credential: z.string().min(1),
@@ -58,6 +64,88 @@ function addDays(base: Date, days: number): Date {
 }
 
 export const workInstructionRouter = Router();
+
+workInstructionRouter.get("/work-instructions", requirePermission("work_instruction:read"), async (req, res, next) => {
+  try {
+    const query = listQuerySchema.parse(req.query);
+    assertLineScope(req, query.line);
+
+    if (query.machineId) {
+      const machine = await prisma.machine.findUnique({
+        where: { id: query.machineId }
+      });
+
+      if (!machine) {
+        throw new AppError(404, "MACHINE_NOT_FOUND", `Machine ${query.machineId} not found`);
+      }
+
+      if (machine.line !== query.line) {
+        throw new AppError(
+          409,
+          "MACHINE_LINE_MISMATCH",
+          `Machine ${query.machineId} is assigned to ${machine.line}, not ${query.line}`
+        );
+      }
+    }
+
+    const items = await prisma.workInstruction.findMany({
+      where: {
+        machine: {
+          line: query.line
+        },
+        machineId: query.machineId,
+        versions: {
+          some: {
+            status: InstructionVersionStatus.published
+          }
+        }
+      },
+      orderBy: {
+        createdAt: "desc"
+      },
+      take: query.limit,
+      include: {
+        machine: {
+          select: {
+            id: true,
+            name: true,
+            line: true
+          }
+        },
+        versions: {
+          where: {
+            status: InstructionVersionStatus.published
+          },
+          orderBy: {
+            version: "desc"
+          },
+          take: 1
+        }
+      }
+    });
+
+    res.status(200).json({
+      items: items.flatMap((instruction) => {
+        const publishedVersion = instruction.versions[0];
+        if (!publishedVersion) {
+          return [];
+        }
+
+        return [{
+          instructionId: instruction.id,
+          title: instruction.title,
+          machine: instruction.machine,
+          publishedVersion: {
+            version: publishedVersion.version,
+            publishedAt: publishedVersion.publishedAt
+          }
+        }];
+      })
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 
 workInstructionRouter.get("/work-instructions/:instructionId", requirePermission("work_instruction:read"), async (req, res, next) => {
   try {
