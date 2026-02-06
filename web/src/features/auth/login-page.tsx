@@ -54,7 +54,7 @@ export function LoginPage(): ReactElement {
 
     try {
       await login(email, secret);
-      navigate("/scan", { replace: true });
+      navigate("/mes", { replace: true });
     } catch (nextError) {
       if (isApiRequestError(nextError)) {
         setError(nextError);
@@ -78,7 +78,7 @@ export function LoginPage(): ReactElement {
         <CardHeader className="space-y-2">
           <div className="flex items-center gap-2 text-zinc-500">
             <LockKeyhole className="h-4 w-4" />
-            <span className="text-xs font-medium uppercase tracking-wide">Connected Worker</span>
+            <span className="text-xs font-medium uppercase tracking-wide">Standalone MES</span>
           </div>
           <CardTitle className="text-2xl">Sign in</CardTitle>
           <CardDescription>Enter your credentials to continue.</CardDescription>

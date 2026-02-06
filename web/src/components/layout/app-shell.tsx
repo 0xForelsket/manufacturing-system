@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { ActivitySquare, Blocks, CalendarRange, FileClock, Gauge, LogOut, Megaphone, PanelLeft, QrCode, UsersRound } from "lucide-react";
+import { ActivitySquare, CalendarRange, FileClock, Gauge, GraduationCap, LogOut, PanelLeft } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,22 +20,33 @@ import { useAuth } from "@/app/auth-context";
 import { scopeDisplay } from "@/lib/labels";
 import { hasSessionPermission } from "@/lib/permissions";
 
-const baseNavItems = [
-  { to: "/scan", label: "Scan", icon: QrCode },
-  { to: "/skills", label: "Skills", icon: UsersRound },
-  { to: "/huddle", label: "Huddle", icon: Blocks },
-  { to: "/mes", label: "MES", icon: Gauge },
-  { to: "/audit", label: "Audit", icon: FileClock },
-  { to: "/feed", label: "Feed", icon: Megaphone },
-];
+interface NavItem {
+  to: string;
+  label: string;
+  icon: typeof Gauge;
+}
 
 export function AppShell(): ReactElement {
   const { session, logout } = useAuth();
   const navigate = useNavigate();
 
-  const navItems = hasSessionPermission(session, "mes:plan")
-    ? [...baseNavItems, { to: "/mes/planner", label: "Planner", icon: CalendarRange }]
-    : baseNavItems;
+  const navItems: NavItem[] = [];
+
+  if (hasSessionPermission(session, "mes:read")) {
+    navItems.push({ to: "/mes", label: "MES", icon: Gauge });
+  }
+
+  if (hasSessionPermission(session, "work_instruction:read") || hasSessionPermission(session, "skill:read")) {
+    navItems.push({ to: "/training", label: "Training", icon: GraduationCap });
+  }
+
+  if (hasSessionPermission(session, "audit:read")) {
+    navItems.push({ to: "/audit", label: "Audit", icon: FileClock });
+  }
+
+  if (hasSessionPermission(session, "mes:plan")) {
+    navItems.push({ to: "/mes/planner", label: "Planner", icon: CalendarRange });
+  }
 
   async function handleLogout(): Promise<void> {
     await logout();
@@ -51,8 +62,8 @@ export function AppShell(): ReactElement {
               <ActivitySquare className="h-4 w-4" />
             </div>
             <div>
-              <p className="text-sm font-semibold leading-none">Connected Worker</p>
-              <p className="mt-1 text-xs text-muted-foreground">R2 Console</p>
+              <p className="text-sm font-semibold leading-none">Standalone MES</p>
+              <p className="mt-1 text-xs text-muted-foreground">Execution + Training</p>
             </div>
           </div>
         </SidebarHeader>
@@ -110,7 +121,7 @@ export function AppShell(): ReactElement {
           <SidebarTrigger>
             <PanelLeft className="h-5 w-5" />
           </SidebarTrigger>
-          <span className="text-sm font-semibold">Connected Worker</span>
+          <span className="text-sm font-semibold">Standalone MES</span>
         </header>
 
         <main className="mx-auto w-full max-w-5xl px-4 py-6 md:px-6">

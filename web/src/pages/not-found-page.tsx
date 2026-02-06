@@ -9,11 +9,11 @@ export function NotFoundPage(): ReactElement {
       <Card className="w-full max-w-lg border-black/10 bg-white/95">
         <CardHeader>
           <CardTitle className="text-zinc-900">Page not found</CardTitle>
-          <CardDescription>The route does not exist in this R1 frontend slice.</CardDescription>
+          <CardDescription>The route does not exist in this standalone MES frontend.</CardDescription>
         </CardHeader>
         <CardContent>
           <Button asChild>
-            <Link to="/scan">Return to scan</Link>
+            <Link to="/mes">Return to MES</Link>
           </Button>
         </CardContent>
       </Card>

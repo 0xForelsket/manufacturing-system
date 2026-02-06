@@ -1,5 +1,3 @@
-export type AssetType = "machine" | "workstation" | "line";
-
 export type Permission =
   | "work_instruction:read"
   | "work_instruction:manage"
@@ -51,69 +49,22 @@ export interface ApiErrorResponse {
   };
 }
 
-export interface InstructionSummary {
+export interface WorkInstructionListItem {
   instructionId: string;
   title: string;
-  version: number;
-  status: string;
-}
-
-export interface ScanContextResponse {
-  asset: {
-    type: AssetType;
+  machine: {
     id: string;
     name: string;
     line: string;
   };
-  codeValue?: string;
-  instructions: InstructionSummary[];
-  quickActions: string[];
+  publishedVersion: {
+    version: number;
+    publishedAt: string | null;
+  };
 }
 
-export type FormFieldType = "text" | "number" | "boolean" | "select";
-
-export interface FormTemplateField {
-  fieldId: string;
-  key: string;
-  label: string;
-  type: FormFieldType;
-  required: boolean;
-  order: number;
-  options: string[];
-}
-
-export interface FormTemplateSummary {
-  templateId: string;
-  machineId: string;
-  title: string;
-  description: string | null;
-  status: "active" | "archived";
-  createdAt: string;
-  fields: FormTemplateField[];
-  latestSubmission: {
-    submissionId: string;
-    status: string;
-    createdAt: string;
-    submittedBy: {
-      id: string;
-      displayName: string;
-      email: string;
-    };
-  } | null;
-}
-
-export interface FormListResponse {
-  items: FormTemplateSummary[];
-}
-
-export interface FormSubmissionResponse {
-  submissionId: string;
-  templateId: string;
-  machineId: string;
-  status: string;
-  createdAt: string;
-  valuesStored: number;
-  operationReplayed?: boolean;
+export interface WorkInstructionListResponse {
+  items: WorkInstructionListItem[];
 }
 
 export interface WorkInstructionResponse {
@@ -131,6 +82,20 @@ export interface WorkInstructionResponse {
   };
 }
 
+export interface WorkInstructionPublishResponse {
+  instructionId: string;
+  versionId: string;
+  version: number;
+  publishedAt: string;
+  archivedVersions: number;
+  retraining: {
+    enabled: boolean;
+    dueAt: string | null;
+    assignmentsCreated: number;
+    skillId: string | null;
+  };
+}
+
 export interface SignatureCreateResponse {
   signatureId: string;
   documentType: string;
@@ -138,46 +103,6 @@ export interface SignatureCreateResponse {
   documentVersion: number;
   meaning: string;
   signedAt: string;
-}
-
-export interface IssueCreateResponse {
-  issueId: string;
-  status: string;
-  createdAt: string;
-  notificationQueued: boolean;
-  notificationJobId?: string;
-  notificationDriver?: "redis" | "memory";
-  operationReplayed?: boolean;
-}
-
-export interface IssueActor {
-  id: string;
-  displayName: string;
-  email: string;
-}
-
-export interface IssueListItem {
-  issueId: string;
-  machineId: string;
-  category: string;
-  priority: "low" | "medium" | "high" | "critical";
-  title: string;
-  description: string;
-  status: "open" | "in_progress" | "resolved" | "closed";
-  createdAt: string;
-  updatedAt: string;
-  resolvedAt: string | null;
-  reporter: IssueActor;
-  assignee: IssueActor | null;
-  resolvedBy: IssueActor | null;
-}
-
-export interface IssueListResponse {
-  items: IssueListItem[];
-}
-
-export interface IssueUpdateResponse extends IssueListItem {
-  operationReplayed?: boolean;
 }
 
 export interface AuditEventItem {
@@ -192,31 +117,6 @@ export interface AuditEventItem {
 
 export interface AuditEventsResponse {
   items: AuditEventItem[];
-}
-
-export type FeedPostType = "announcement" | "call_for_help";
-
-export interface FeedPostItem {
-  postId: string;
-  type: FeedPostType;
-  line: string;
-  machineId: string | null;
-  title: string;
-  message: string;
-  createdAt: string;
-  author: {
-    id: string;
-    displayName: string;
-    email: string;
-  };
-}
-
-export interface FeedListResponse {
-  items: FeedPostItem[];
-}
-
-export interface FeedCreateResponse extends FeedPostItem {
-  operationReplayed?: boolean;
 }
 
 export type SkillAssignmentStatus = "assigned" | "in_progress" | "completed";
@@ -318,82 +218,6 @@ export interface SkillMatrixResponse {
 export type SkillCreateResponse = SkillItem;
 export type SkillAssignmentCreateResponse = SkillAssignmentItem;
 export type SkillAssignmentUpdateResponse = SkillAssignmentItem;
-
-export type HuddleCardStatus = "open" | "in_progress" | "blocked" | "done";
-
-export interface HuddleCardItem {
-  cardId: string;
-  line: string;
-  title: string;
-  description: string | null;
-  status: HuddleCardStatus;
-  dueAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-  owner: {
-    id: string;
-    displayName: string;
-    email: string;
-  } | null;
-  createdBy: {
-    id: string;
-    displayName: string;
-    email: string;
-  };
-}
-
-export interface HuddleBoardResponse {
-  line: string;
-  users: Array<{
-    id: string;
-    displayName: string;
-    email: string;
-  }>;
-  blockers: HuddleCardItem[];
-  openIssues: Array<{
-    issueId: string;
-    machineId: string;
-    machineName: string;
-    title: string;
-    status: "open" | "in_progress" | "resolved" | "closed";
-    priority: "low" | "medium" | "high" | "critical";
-    createdAt: string;
-    assignee: {
-      id: string;
-      displayName: string;
-      email: string;
-    } | null;
-    reporter: {
-      id: string;
-      displayName: string;
-      email: string;
-    };
-  }>;
-  callsForHelp: Array<{
-    postId: string;
-    line: string;
-    machineId: string | null;
-    title: string;
-    message: string;
-    createdAt: string;
-    author: {
-      id: string;
-      displayName: string;
-      email: string;
-    };
-  }>;
-  summary: {
-    openBlockers: number;
-    inProgressBlockers: number;
-    blockedBlockers: number;
-    overdueBlockers: number;
-    openIssues: number;
-    callsForHelp: number;
-  };
-}
-
-export type HuddleCardCreateResponse = HuddleCardItem;
-export type HuddleCardUpdateResponse = HuddleCardItem;
 
 export type MesKpiTrend = "up" | "down" | "flat";
 export type MesKpiStatus = "on_track" | "watch" | "off_track";

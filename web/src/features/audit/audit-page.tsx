@@ -32,7 +32,22 @@ import {
 } from "@/components/ui/table";
 
 interface AuditFilters {
-  entityType: "work_instruction" | "issue";
+  entityType:
+    | "work_instruction"
+    | "skill"
+    | "skill_assignment"
+    | "work_order"
+    | "work_order_operation"
+    | "downtime_event"
+    | "quality_check"
+    | "nonconformance"
+    | "mes_exception"
+    | "changeover_standard"
+    | "changeover_run"
+    | "maintenance_window"
+    | "pm_task"
+    | "material_lot"
+    | "integration_sync_job";
   entityId: string;
   action: string;
   from: string;
@@ -49,7 +64,8 @@ function toIsoOrUndefined(localDateTime: string): string | undefined {
 
 function getInitialFilters(searchParams: URLSearchParams): AuditFilters {
   return {
-    entityType: (searchParams.get("entityType") as "work_instruction" | "issue") ?? "work_instruction",
+    entityType:
+      (searchParams.get("entityType") as AuditFilters["entityType"]) ?? "work_instruction",
     entityId: searchParams.get("entityId") ?? "",
     action: searchParams.get("action") ?? "",
     from: "",
@@ -186,7 +202,20 @@ export function AuditPage(): ReactElement {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="work_instruction">{entityTypeLabel("work_instruction")}</SelectItem>
-                  <SelectItem value="issue">{entityTypeLabel("issue")}</SelectItem>
+                  <SelectItem value="skill">{entityTypeLabel("skill")}</SelectItem>
+                  <SelectItem value="skill_assignment">{entityTypeLabel("skill_assignment")}</SelectItem>
+                  <SelectItem value="work_order">{entityTypeLabel("work_order")}</SelectItem>
+                  <SelectItem value="work_order_operation">{entityTypeLabel("work_order_operation")}</SelectItem>
+                  <SelectItem value="downtime_event">{entityTypeLabel("downtime_event")}</SelectItem>
+                  <SelectItem value="quality_check">{entityTypeLabel("quality_check")}</SelectItem>
+                  <SelectItem value="nonconformance">{entityTypeLabel("nonconformance")}</SelectItem>
+                  <SelectItem value="mes_exception">{entityTypeLabel("mes_exception")}</SelectItem>
+                  <SelectItem value="changeover_standard">{entityTypeLabel("changeover_standard")}</SelectItem>
+                  <SelectItem value="changeover_run">{entityTypeLabel("changeover_run")}</SelectItem>
+                  <SelectItem value="maintenance_window">{entityTypeLabel("maintenance_window")}</SelectItem>
+                  <SelectItem value="pm_task">{entityTypeLabel("pm_task")}</SelectItem>
+                  <SelectItem value="material_lot">{entityTypeLabel("material_lot")}</SelectItem>
+                  <SelectItem value="integration_sync_job">{entityTypeLabel("integration_sync_job")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>

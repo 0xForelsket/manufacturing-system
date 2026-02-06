@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { CheckCircle2, KeyRound, ShieldAlert } from "lucide-react";
 import { useAuth } from "@/app/auth-context";
 import { isApiRequestError } from "@/lib/api-error";
-import type { SignatureCreateResponse, WorkInstructionResponse } from "@/lib/api-types";
+import type { SignatureCreateResponse, WorkInstructionPublishResponse, WorkInstructionResponse } from "@/lib/api-types";
+import { hasSessionPermission } from "@/lib/permissions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -66,13 +68,18 @@ function writeCachedInstruction(instructionId: string, instruction: WorkInstruct
 
 export function InstructionPage(): ReactElement {
   const { instructionId } = useParams<{ instructionId: string }>();
-  const { apiFetch, deviceId } = useAuth();
+  const { apiFetch, deviceId, session } = useAuth();
   const navigate = useNavigate();
+  const canManageInstructions = useMemo(() => hasSessionPermission(session, "work_instruction:manage"), [session]);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [credential, setCredential] = useState("");
   const [method, setMethod] = useState<SignatureMethod>("pin");
   const [signatureResult, setSignatureResult] = useState<SignatureCreateResponse | null>(null);
+  const [publishContent, setPublishContent] = useState("");
+  const [publishDueInDays, setPublishDueInDays] = useState("14");
+  const [assignRetraining, setAssignRetraining] = useState(true);
+  const [publishResult, setPublishResult] = useState<WorkInstructionPublishResponse | null>(null);
 
   const instructionQuery = useQuery({
     queryKey: ["instruction", instructionId],
@@ -120,6 +127,29 @@ export function InstructionPage(): ReactElement {
     }
   });
 
+  const publishMutation = useMutation({
+    mutationFn: (payload: { content: unknown; dueInDays: number; assignRetraining: boolean }) =>
+      apiFetch<WorkInstructionPublishResponse>(`/work-instructions/${instructionId ?? ""}/publish`, {
+        method: "POST",
+        body: payload
+      }),
+    onSuccess: (result) => {
+      setPublishResult(result);
+      toast.success("Instruction published", {
+        description: `Published version ${result.version}.`
+      });
+      void instructionQuery.refetch();
+    },
+    onError: (error) => {
+      if (isApiRequestError(error)) {
+        toast.error("Publish failed", { description: error.message });
+        return;
+      }
+
+      toast.error("Publish failed", { description: "Unexpected error while publishing instruction." });
+    }
+  });
+
   const contentPreview = useMemo(() => {
     if (!instructionQuery.data) {
       return "";
@@ -139,6 +169,32 @@ export function InstructionPage(): ReactElement {
       credential,
       meaning: instructionQuery.data.signatureRequirement.meaning,
       deviceId
+    });
+  }
+
+  async function handlePublishSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    const publishSource =
+      publishContent.trim().length > 0
+        ? publishContent
+        : JSON.stringify(instructionQuery.data?.publishedVersion.content ?? {}, null, 2);
+    let content: unknown;
+    try {
+      content = JSON.parse(publishSource);
+    } catch {
+      toast.error("Publish failed", {
+        description: "Content must be valid JSON."
+      });
+      return;
+    }
+
+    const parsedDueInDays = Number.parseInt(publishDueInDays, 10);
+    const dueInDays = Number.isFinite(parsedDueInDays) ? Math.min(365, Math.max(1, parsedDueInDays)) : 14;
+
+    await publishMutation.mutateAsync({
+      content,
+      dueInDays,
+      assignRetraining
     });
   }
 
@@ -187,6 +243,9 @@ export function InstructionPage(): ReactElement {
   }
 
   const instruction = instructionQuery.data;
+  const normalizedPublishContent = publishContent.trim().length > 0
+    ? publishContent
+    : JSON.stringify(instruction.publishedVersion.content, null, 2);
 
   return (
     <div className="space-y-6">
@@ -275,12 +334,70 @@ export function InstructionPage(): ReactElement {
         </CardFooter>
       </Card>
 
+      {canManageInstructions ? (
+        <Card>
+          <CardHeader>
+            <h2 className="text-lg font-semibold text-zinc-900">Publish Revision</h2>
+            <CardDescription>Create a new published version and optionally assign retraining.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form className="space-y-4" onSubmit={handlePublishSubmit}>
+              <div className="space-y-2">
+                <Label htmlFor="publish-content">Content (JSON)</Label>
+                <Textarea
+                  id="publish-content"
+                  rows={12}
+                  value={normalizedPublishContent}
+                  onChange={(event) => setPublishContent(event.target.value)}
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="publish-due-days">Retraining due in days</Label>
+                  <Input
+                    id="publish-due-days"
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={publishDueInDays}
+                    onChange={(event) => setPublishDueInDays(event.target.value)}
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-sm text-zinc-700">
+                  <input
+                    type="checkbox"
+                    checked={assignRetraining}
+                    onChange={(event) => setAssignRetraining(event.target.checked)}
+                  />
+                  Assign retraining on publish
+                </label>
+              </div>
+
+              <Button type="submit" disabled={publishMutation.isPending}>
+                {publishMutation.isPending ? "Publishing..." : "Publish Revision"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      ) : null}
+
       {signatureResult ? (
         <Alert className="border-emerald-300 bg-emerald-50 text-emerald-900">
           <CheckCircle2 />
           <AlertTitle>Signature recorded</AlertTitle>
           <AlertDescription>
             Signed at {dayjs(signatureResult.signedAt).format("MMM D, YYYY h:mm A")}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {publishResult ? (
+        <Alert className="border-blue-300 bg-blue-50 text-blue-900">
+          <CheckCircle2 />
+          <AlertTitle>Revision published</AlertTitle>
+          <AlertDescription>
+            Version {publishResult.version} published at {dayjs(publishResult.publishedAt).format("MMM D, YYYY h:mm A")}.
           </AlertDescription>
         </Alert>
       ) : null}

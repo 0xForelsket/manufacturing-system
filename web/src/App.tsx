@@ -10,28 +10,20 @@ const LoginPage = lazy(async () => ({
   default: (await import("@/features/auth/login-page")).LoginPage
 }));
 
-const ScanPage = lazy(async () => ({
-  default: (await import("@/features/scan/scan-page")).ScanPage
+const TrainingPage = lazy(async () => ({
+  default: (await import("@/features/training/training-page")).TrainingPage
 }));
 
 const InstructionPage = lazy(async () => ({
   default: (await import("@/features/instructions/instruction-page")).InstructionPage
 }));
 
-const AuditPage = lazy(async () => ({
-  default: (await import("@/features/audit/audit-page")).AuditPage
-}));
-
-const FeedPage = lazy(async () => ({
-  default: (await import("@/features/feed/feed-page")).FeedPage
-}));
-
 const SkillsPage = lazy(async () => ({
   default: (await import("@/features/skills/skills-page")).SkillsPage
 }));
 
-const HuddlePage = lazy(async () => ({
-  default: (await import("@/features/huddle/huddle-page")).HuddlePage
+const AuditPage = lazy(async () => ({
+  default: (await import("@/features/audit/audit-page")).AuditPage
 }));
 
 const MesPage = lazy(async () => ({
@@ -71,15 +63,13 @@ export default function App(): ReactElement {
               <Route element={<ProtectedRoute />}>
                 <Route path="/mes/tablet" element={<MesTabletPage />} />
                 <Route element={<AppShell />}>
-                  <Route index element={<Navigate to="/scan" replace />} />
-                  <Route path="/scan" element={<ScanPage />} />
-                  <Route path="/instructions/:instructionId" element={<InstructionPage />} />
-                  <Route path="/audit" element={<AuditPage />} />
-                  <Route path="/feed" element={<FeedPage />} />
-                  <Route path="/skills" element={<SkillsPage />} />
-                  <Route path="/huddle" element={<HuddlePage />} />
+                  <Route index element={<Navigate to="/mes" replace />} />
                   <Route path="/mes" element={<MesPage />} />
                   <Route path="/mes/planner" element={<MesPlannerPage />} />
+                  <Route path="/training" element={<TrainingPage />} />
+                  <Route path="/training/skills" element={<SkillsPage />} />
+                  <Route path="/training/instructions/:instructionId" element={<InstructionPage />} />
+                  <Route path="/audit" element={<AuditPage />} />
                 </Route>
               </Route>
 

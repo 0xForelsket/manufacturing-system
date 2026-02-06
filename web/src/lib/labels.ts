@@ -1,70 +1,51 @@
-const issueStatusLabels: Record<string, string> = {
-  open: "Open",
-  in_progress: "In Progress",
-  resolved: "Resolved",
-  closed: "Closed",
-};
-
-const feedTypeLabels: Record<string, string> = {
-  call_for_help: "Call for Help",
-  announcement: "Announcement",
-};
-
-const assetTypeLabels: Record<string, string> = {
-  machine: "Machine",
-  workstation: "Workstation",
-  line: "Line",
-};
-
 const entityTypeLabels: Record<string, string> = {
   work_instruction: "Work Instruction",
-  issue: "Issue",
-};
-
-const priorityLabels: Record<string, string> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-  critical: "Critical",
+  skill: "Skill",
+  skill_assignment: "Skill Assignment",
+  work_order: "Work Order",
+  work_order_operation: "Work Order Operation",
+  downtime_event: "Downtime Event",
+  quality_check: "Quality Check",
+  nonconformance: "Nonconformance",
+  mes_exception: "MES Exception",
+  changeover_standard: "Changeover Standard",
+  changeover_run: "Changeover Run",
+  maintenance_window: "Maintenance Window",
+  pm_task: "PM Task",
+  material_lot: "Material Lot",
+  integration_sync_job: "Integration Sync Job"
 };
 
 const skillAssignmentStatusLabels: Record<string, string> = {
   assigned: "Assigned",
   in_progress: "In Progress",
-  completed: "Completed",
-};
-
-const huddleCardStatusLabels: Record<string, string> = {
-  open: "Open",
-  in_progress: "In Progress",
-  blocked: "Blocked",
-  done: "Done",
+  completed: "Completed"
 };
 
 const mesKpiStatusLabels: Record<string, string> = {
   on_track: "On Track",
   watch: "Watch",
-  off_track: "Off Track",
+  off_track: "Off Track"
 };
 
 const mesKpiTrendLabels: Record<string, string> = {
   up: "Up",
   down: "Down",
-  flat: "Flat",
+  flat: "Flat"
 };
 
 const mesWorkOrderStatusLabels: Record<string, string> = {
   planned: "Planned",
   in_progress: "In Progress",
   completed: "Completed",
-  cancelled: "Cancelled",
+  cancelled: "Cancelled"
 };
 
 const mesWorkOrderOperationStatusLabels: Record<string, string> = {
   planned: "Planned",
   in_progress: "In Progress",
   completed: "Completed",
-  skipped: "Skipped",
+  skipped: "Skipped"
 };
 
 const errorCodeLabels: Record<string, string> = {
@@ -74,35 +55,15 @@ const errorCodeLabels: Record<string, string> = {
   UNAUTHORIZED: "Unauthorized",
   FORBIDDEN: "Forbidden",
   NOT_FOUND: "Not Found",
-  UNKNOWN: "Unknown Error",
+  UNKNOWN: "Unknown Error"
 };
-
-export function issueStatusLabel(status: string): string {
-  return issueStatusLabels[status] ?? status;
-}
-
-export function feedTypeLabel(type: string): string {
-  return feedTypeLabels[type] ?? type;
-}
-
-export function assetTypeLabel(type: string): string {
-  return assetTypeLabels[type] ?? type;
-}
 
 export function entityTypeLabel(type: string): string {
   return entityTypeLabels[type] ?? type;
 }
 
-export function priorityLabel(priority: string): string {
-  return priorityLabels[priority] ?? priority;
-}
-
 export function skillAssignmentStatusLabel(status: string): string {
   return skillAssignmentStatusLabels[status] ?? status;
-}
-
-export function huddleCardStatusLabel(status: string): string {
-  return huddleCardStatusLabels[status] ?? status;
 }
 
 export function mesKpiStatusLabel(status: string): string {
