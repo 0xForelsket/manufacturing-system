@@ -15,6 +15,8 @@
 - `docs/validation/templates/OQ_template.md`
 - `docs/validation/templates/PQ_template.md`
 - `docs/validation/templates/Validation_Summary_template.md`
+- `docs/validation/templates/UAT_Execution_template.md`
+- `docs/validation/templates/Go_No_Go_Record_template.md`
 
 ## Current Scope Inventory
 Regulated flows in this repo:
@@ -43,6 +45,15 @@ Regulated flows in this repo:
   - `docs/validation/evidence/2026-02-07_final_web_lint.log`
   - `docs/validation/evidence/2026-02-07_final_web_build.log`
   - `docs/validation/evidence/2026-02-07_final_test_e2e.log`
+  - `docs/validation/evidence/2026-02-07_UAT_Execution.md`
+  - `docs/validation/evidence/2026-02-07_Go_No_Go_Record.md`
+  - `docs/validation/evidence/2026-02-07_ops_bundle_test.log`
+  - `docs/validation/evidence/2026-02-07_ops_bundle_build.log`
+  - `docs/validation/evidence/2026-02-07_ops_bundle_openapi_lint.log`
+  - `docs/validation/evidence/2026-02-07_ops_bundle_web_lint.log`
+  - `docs/validation/evidence/2026-02-07_ops_bundle_web_build.log`
+  - `docs/validation/evidence/2026-02-07_ops_bundle_test_e2e.log`
+  - `docs/validation/evidence/2026-02-07_ops_bundle_ops_smoke.log`
 
 ## Test Evidence Rules
 - Every script records executor, timestamp, expected result, actual result

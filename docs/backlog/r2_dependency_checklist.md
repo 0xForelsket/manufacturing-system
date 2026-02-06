@@ -14,6 +14,7 @@ Use this tracker to sequence pilot-readiness and enterprise MES backlog work aft
 |---|---|---|---|
 | 1 | Milestone A | OpenAPI contract hardening + validation evidence refresh | OpenAPI lint passes and dated validation pack artifacts are published under `docs/validation/evidence/` |
 | 2 | Milestone B | MT-206 exception escalation + MT-207 shift handover logbook | Backend/UI/tests/docs complete and full validation matrix is green |
+| 3 | Milestone C | Pilot ops hardening + UAT bundle | Readiness/metrics/worker supervision are live, ops runbooks are documented, and UAT + go/no-go artifacts are in evidence |
 
 ## Milestone A Acceptance Criteria
 - [x] `openapi/r1-thin-slice.yaml` includes schema-complete contracts for auth, audit, training, and pilot-critical MES endpoints (kpis, work orders, dispatch, exceptions, planner controls).
@@ -33,6 +34,29 @@ Use this tracker to sequence pilot-readiness and enterprise MES backlog work aft
 - [x] MES UI surfaces escalation and handover controls in planner/deck/tablet workflows.
 - [x] Automated coverage includes integration, worker, and e2e scenarios for escalation + handover.
 
+## Milestone C Acceptance Criteria
+- [x] Ops surfaces are implemented:
+  - `GET /health/ready`
+  - `GET /metrics`
+  - structured request/error logging with request correlation id
+- [x] Worker supervision is persisted and integrated for `mes-escalations` heartbeat lifecycle.
+- [x] Ops documentation is published:
+  - `docs/ops/pilot_operations_runbook.md`
+  - `docs/ops/monitoring_and_alert_thresholds.md`
+- [x] UAT + go/no-go templates/evidence placeholders exist:
+  - `docs/validation/templates/UAT_Execution_template.md`
+  - `docs/validation/templates/Go_No_Go_Record_template.md`
+  - `docs/validation/evidence/2026-02-07_UAT_Execution.md`
+  - `docs/validation/evidence/2026-02-07_Go_No_Go_Record.md`
+- [x] Validation logs for this slice are captured:
+  - `docs/validation/evidence/2026-02-07_ops_bundle_test.log`
+  - `docs/validation/evidence/2026-02-07_ops_bundle_build.log`
+  - `docs/validation/evidence/2026-02-07_ops_bundle_openapi_lint.log`
+  - `docs/validation/evidence/2026-02-07_ops_bundle_web_lint.log`
+  - `docs/validation/evidence/2026-02-07_ops_bundle_web_build.log`
+  - `docs/validation/evidence/2026-02-07_ops_bundle_test_e2e.log`
+  - `docs/validation/evidence/2026-02-07_ops_bundle_ops_smoke.log`
+
 ## Work Item Status
 
 | Status | ID | Task | Depends On | Evidence / Notes |
@@ -44,6 +68,7 @@ Use this tracker to sequence pilot-readiness and enterprise MES backlog work aft
 | [x] | MT-205 | MES planner enterprise hardening (exceptions, changeover, maintenance) | MT-204 | `docs/backlog/r27_mes_enterprise_nice_to_haves.md`, planner e2e coverage |
 | [x] | MT-206 | Exception escalation SLA engine (rule-driven) | MT-205 | `src/routes/mes.ts`, `src/services/mes-exception-escalation-service.ts`, `src/workers/mes-exception-escalation-worker.ts` |
 | [x] | MT-207 | Shift handover logbook workflow (MES) | MT-205 | `src/routes/mes.ts`, `tests/e2e/r28-handover-logbook.spec.ts` |
+| [x] | MT-208 | Pilot ops hardening + UAT/go-no-go bundle | MT-206, MT-207 | readiness/metrics endpoints, worker heartbeat model, ops runbooks, UAT/go-no-go templates/evidence |
 
 ## Guardrails
 - Removed modules (`scan`, `issues`, `forms`, `feed`, `huddle`) remain out of scope.

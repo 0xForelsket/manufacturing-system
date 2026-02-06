@@ -1,0 +1,15 @@
+$ redocly lint openapi/r1-thin-slice.yaml
+
+    ╔═══════════════════════════════════════════════════════╗
+    ║                                                       ║
+    ║  A new version of Redocly CLI (2.16.0) is available.  ║
+    ║  Update now: `npm i -g @redocly/cli@latest`.          ║
+    ║  Changelog: https://redocly.com/docs/cli/changelog/   ║
+    ║                                                       ║
+    ╚═══════════════════════════════════════════════════════╝
+
+validating openapi/r1-thin-slice.yaml...
+openapi/r1-thin-slice.yaml: validated in 174ms
+
+Woohoo! Your API description is valid. 🎉
+

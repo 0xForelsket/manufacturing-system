@@ -174,6 +174,21 @@ Signoff behavior:
 - `GET /mes/integration-sync/reconciliation`
 - `PATCH /mes/integration-sync/:jobId/retry`
 
+### 11) Pilot Ops Surfaces (R2.8)
+- `GET /health` (liveness, unauthenticated)
+- `GET /health/ready` (readiness with DB + Redis + worker heartbeat checks, unauthenticated)
+- `GET /metrics` (Prometheus text exposition, unauthenticated internal endpoint)
+
+Readiness semantics:
+- `200` when required checks are healthy.
+- `503` when one or more required checks fail.
+- Optional worker mode is controlled by `HEALTH_REQUIRE_ESCALATION_WORKER`.
+
+Worker supervision contract:
+- Worker name: `mes-escalations`
+- Stale threshold: `WORKER_HEARTBEAT_STALE_SECONDS`
+- Status values: `starting`, `healthy`, `error`, `stopped`
+
 ## Error Families
 - `401 UNAUTHORIZED`
 - `403 FORBIDDEN`
@@ -185,3 +200,7 @@ Signoff behavior:
 - `409 MAINTENANCE_WINDOW_CONFLICT | PM_LOCKOUT_ACTIVE | INVALID_MAINTENANCE_WINDOW_STATUS_TRANSITION | INVALID_PM_TASK_STATUS_TRANSITION`
 - `422 VALIDATION_ERROR | MES_SIGNATURE_REQUIRED`
 - `422 INVALID_MAINTENANCE_WINDOW | PM_RESOLUTION_NOTE_REQUIRED`
+
+## Residual Risks
+- External notification channels (email/paging/chat) are out of scope; escalation alerts are in-app and audit-driven.
+- Monitoring endpoints assume trusted network boundaries for access control.

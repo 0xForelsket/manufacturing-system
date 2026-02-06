@@ -110,6 +110,7 @@ bun run openapi:lint
 bun run web:lint
 bun run web:build
 bun run test:e2e
+bun run ops:smoke
 ```
 
 Install Playwright runtime once if needed:
@@ -123,6 +124,19 @@ Run escalation automation worker (optional runtime process):
 ```bash
 bun run worker:mes-escalations
 ```
+
+## Ops Endpoints
+- `GET /api/v1/health` (liveness)
+- `GET /api/v1/health/ready` (readiness with DB/Redis/worker checks)
+- `GET /api/v1/metrics` (Prometheus metrics; internal network use)
+
+Ops documentation:
+- `docs/ops/pilot_operations_runbook.md`
+- `docs/ops/monitoring_and_alert_thresholds.md`
+
+## Pilot Runtime Note
+- For pilot readiness, run `worker:mes-escalations` as a required process.
+- In production-style deployments set `HEALTH_REQUIRE_ESCALATION_WORKER=true` so stale worker heartbeat fails readiness.
 
 ## Seed Users
 - Operator: `operator1@factory.local` / `1234`

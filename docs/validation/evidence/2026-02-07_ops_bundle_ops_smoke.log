@@ -1,0 +1,4 @@
+$ tsx scripts/ops/smoke-check.ts
+PASS /health -> 200
+PASS /health/ready -> 200
+PASS /metrics -> 200

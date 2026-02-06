@@ -7,9 +7,13 @@ import { skillsRouter } from "./routes/skills.js";
 import { mesRouter } from "./routes/mes.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { authenticate } from "./middleware/auth.js";
+import { requestLoggingMiddleware } from "./middleware/request-logging.js";
+import { httpMetricsMiddleware } from "./services/metrics-service.js";
 
 export const app = express();
 
+app.use(requestLoggingMiddleware);
+app.use(httpMetricsMiddleware);
 app.use(express.json({ limit: "2mb" }));
 
 app.use("/api/v1", healthRouter);

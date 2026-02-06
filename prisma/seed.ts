@@ -1,4 +1,4 @@
-import { InstructionVersionStatus, PrismaClient } from "@prisma/client";
+import { InstructionVersionStatus, PrismaClient, WorkerRuntimeStatus } from "@prisma/client";
 import { hashSecret } from "../src/auth/secret.js";
 
 const prisma = new PrismaClient();
@@ -16,6 +16,7 @@ export async function seedDatabase(): Promise<{
   await prisma.userScope.deleteMany();
   await prisma.auditEvent.deleteMany();
   await prisma.eSignature.deleteMany();
+  await prisma.workerHeartbeat.deleteMany();
   await prisma.shiftHandoverEntry.deleteMany();
   await prisma.shiftHandover.deleteMany();
   await prisma.exceptionEscalationEvent.deleteMany();
@@ -173,6 +174,35 @@ export async function seedDatabase(): Promise<{
       active: true,
       createdByUserId: supervisor.id,
       updatedByUserId: supervisor.id
+    }
+  });
+
+  await prisma.workerHeartbeat.upsert({
+    where: {
+      workerName: "mes-escalations"
+    },
+    create: {
+      workerName: "mes-escalations",
+      status: WorkerRuntimeStatus.stopped,
+      intervalSeconds: 60,
+      startedAt: new Date(),
+      lastHeartbeatAt: new Date(),
+      totalCycles: 0,
+      totalEscalated: 0
+    },
+    update: {
+      status: WorkerRuntimeStatus.stopped,
+      intervalSeconds: 60,
+      startedAt: new Date(),
+      lastHeartbeatAt: new Date(),
+      totalCycles: 0,
+      totalEscalated: 0,
+      lastSuccessAt: null,
+      lastErrorAt: null,
+      lastErrorMessage: null,
+      lastCycleDurationMs: null,
+      lastScanned: null,
+      lastEscalated: null
     }
   });
 

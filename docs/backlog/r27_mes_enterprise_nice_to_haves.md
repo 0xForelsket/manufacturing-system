@@ -11,8 +11,9 @@ This tracker now reflects the closed MT-206/MT-207 delivery and the milestone de
 ## Dependency Order
 1. Milestone A: Contract + validation hardening.
 2. Milestone B: Rule-driven escalation and shift handover logbook.
+3. Milestone C: Pilot ops hardening + UAT/go-no-go bundle.
 
-No Milestone B work should bypass Milestone A acceptance gates.
+No later milestone work should bypass earlier milestone acceptance gates.
 
 ## Checklist
 
@@ -25,6 +26,8 @@ No Milestone B work should bypass Milestone A acceptance gates.
 | [x] | R2.7-005 | Maintenance windows and PM lockouts | R2.7-001 | planner lockout enforcement + `/mes/maintenance-windows` + `/mes/pm-tasks` |
 | [x] | R2.7-006 | Rule-driven exception escalation (SLA + alerts) | R2.7-002 | line policy APIs, escalation event feed, SLA fields, escalation worker |
 | [x] | R2.7-007 | Shift handover and digital shift logbook | R2.7-002 | structured handover APIs/UI with unresolved exception carry-forward |
+| [x] | R2.8-001 | Pilot operations hardening (readiness, metrics, worker heartbeat) | R2.7-006 | `/health/ready`, `/metrics`, `WorkerHeartbeat`, ops smoke command |
+| [x] | R2.8-002 | UAT/go-no-go artifact workflow | R2.7-007 | UAT + go/no-go templates/evidence and execution checklist |
 
 ## Done Criteria (R2.7-006)
 - Policy read/upsert endpoints: `/mes/exception-escalation-policy`.
@@ -43,3 +46,19 @@ No Milestone B work should bypass Milestone A acceptance gates.
 - Signoff auto-carries unresolved line exceptions into entries.
 - Planner UI includes handover workspace and signoff controls.
 - Integration/e2e coverage validates create-entry-signoff lifecycle.
+
+## Done Criteria (R2.8-001)
+- Structured request/error logging with request-id correlation is enabled.
+- Readiness check includes DB, Redis, and escalation worker heartbeat freshness.
+- Prometheus metric endpoint exports MES HTTP/readiness/worker metrics.
+- Worker lifecycle updates persist to `WorkerHeartbeat`.
+
+## Done Criteria (R2.8-002)
+- UAT and go/no-go templates are available under `docs/validation/templates/`.
+- Dated UAT and go/no-go evidence placeholders are available under `docs/validation/evidence/`.
+- Ops runbook and monitoring thresholds are documented for pilot operations.
+
+## Residual Risks (Post R2.8)
+- No external paging/email/chat integrations: incident response remains manual/in-app.
+- Metrics endpoint is unauthenticated and must remain protected by network boundaries.
+- Alert routing and dashboard provisioning depend on external on-prem monitoring stack setup.

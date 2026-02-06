@@ -1,60 +1,75 @@
-# Standalone MES + Training Pilot Demo and Go/No-Go
+# Pilot UAT + Go/No-Go (Standalone MES + Training)
 
-## Demo Objective
-Demonstrate operator, planner, and supervisor flows in the standalone MES app with Training controls.
+## Objective
+Execute a formal role-based UAT cycle and produce a go/no-go record with evidence references before pilot launch.
 
 ## Preconditions
-- Postgres, Redis, MinIO running
-- Migrations applied and seed loaded
-- API + web apps running
+- Postgres, Redis, MinIO are running.
+- API and web are running.
+- Escalation worker is running (`bun run worker:mes-escalations`).
+- Seed data loaded (`bun run db:seed` in non-production test environments).
 
-## Demo Script
+## UAT Roles
+- Operator (Line A)
+- Planner (Line A)
+- Supervisor (Line A)
+- QA/Validation reviewer
 
-### Step 1: Login and land on MES
-- Call `POST /api/v1/auth/login`.
-- Open web app and verify post-login route is `/mes`.
+## Role-Based UAT Script
 
-### Step 2: MES control deck workflow
-- Load KPI + dispatch data on `/mes`.
-- Verify line scope filtering.
+### Operator Script
+1. Login and verify landing on `/mes`.
+2. Open `/mes/tablet`, perform execution action.
+3. Open `/training/instructions/:instructionId`, submit signature with re-auth.
+4. Confirm status/result updates in UI.
 
-### Step 3: MES tablet execution
-- Open `/mes/tablet` and run an execution action (event/status change).
-- Verify action persists and appears in current session data.
+Pass criteria:
+- No authorization errors in-scope.
+- Signature persists and appears in audit trail.
 
-### Step 4: MES planner workflow
-- Open `/mes/planner`.
-- Verify scheduling/changeover/maintenance data load and planner actions succeed.
+### Planner Script
+1. Login and open `/mes/planner`.
+2. Schedule/adjust a work order on planner grid.
+3. Create handover draft, add entry.
+4. Confirm planning controls remain permission-scoped.
 
-### Step 5: Training instruction sign-off
-- Open `/training`, select an instruction, sign published version.
-- Verify signature record creation.
+Pass criteria:
+- Planning actions succeed.
+- Execution-only actions remain blocked for planner role.
 
-### Step 6: Training publish + retraining
-- Publish a new instruction version with retraining enabled.
-- Verify retraining assignments are created.
+### Supervisor Script
+1. Update exception escalation policy.
+2. Validate escalation indicators on `/mes`.
+3. Sign off handover and verify unresolved carry-forward.
+4. Publish a training instruction revision with retraining enabled.
 
-### Step 7: Skills matrix progression
-- Open `/training/skills`.
-- Verify assignment status progression and matrix updates.
+Pass criteria:
+- Policy update is persisted and reflected in APIs/UI.
+- Handover signoff locks record.
+- Retraining assignments are created on publish.
 
-### Step 8: Audit verification
-- Query `GET /api/v1/audit-events` for instruction/skill/mes entities.
-- Verify immutable records for signature, publish, retraining, and MES actions.
+### QA/Validation Script
+1. Verify `/api/v1/health`, `/api/v1/health/ready`, `/api/v1/metrics`.
+2. Verify full validation command suite logs are present and green.
+3. Verify UAT evidence and traceability references are complete.
 
-## Go/No-Go Checklist
+Pass criteria:
+- Readiness endpoint healthy for required checks.
+- No unresolved high-severity validation deviations.
 
-| Category | Check | Result (Pass/Fail) | Evidence |
-|---|---|---|---|
-| Scope | Only MES + Training routes and UI modules are present |  |  |
-| Security | Auth/session/RBAC/line-scope enforcement behaves correctly |  |  |
-| Compliance | Signature and audit controls work for training flows |  |  |
-| Operations | MES control deck/planner/tablet flows operate on seeded data |  |  |
-| Quality | Required test/build/lint/e2e commands pass |  |  |
-| Readiness | Pilot users can complete end-to-end MES + Training workflows |  |  |
+## Go/No-Go Decision Workflow
+1. Execute UAT and record outcomes in dated UAT evidence file.
+2. Validate ops health and monitoring checks.
+3. Review open defects and classify blocking vs non-blocking.
+4. Record decision in dated go/no-go record with sign-off owners.
 
-## Decision
-- Go / No-Go:
-- Decision Date:
-- Decision Owners:
-- Follow-up actions:
+## Blocking Conditions
+- Any required readiness check failing (`/health/ready` returns `503`).
+- Escalation worker heartbeat stale/error without mitigation.
+- Critical security/compliance or data-integrity defect unresolved.
+- Missing validation evidence for required workflows.
+
+## Required Evidence Artifacts
+- `docs/validation/evidence/<date>_UAT_Execution.md`
+- `docs/validation/evidence/<date>_Go_No_Go_Record.md`
+- Final command logs (`test`, `build`, `openapi:lint`, `web:lint`, `web:build`, `test:e2e`, `ops:smoke`).

@@ -5,14 +5,26 @@ dotenv.config();
 
 const defaultQueueDriver = process.env.NODE_ENV === "test" ? "memory" : "redis";
 const defaultRateLimitDriver = process.env.NODE_ENV === "test" ? "memory" : "redis";
+const defaultRequireEscalationWorker = process.env.NODE_ENV === "production";
 
 const envSchema = z.object({
   PORT: z.coerce.number().default(3000),
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().default("redis://localhost:6379"),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  LOG_PRETTY: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .default("false"),
   QUEUE_DRIVER: z.enum(["redis", "memory"]).default(defaultQueueDriver),
   RATE_LIMIT_DRIVER: z.enum(["redis", "memory"]).default(defaultRateLimitDriver),
   RATE_LIMIT_REDIS_PREFIX: z.string().min(1).default("cwp:ratelimit"),
+  HEALTH_REDIS_TIMEOUT_MS: z.coerce.number().int().positive().default(1000),
+  WORKER_HEARTBEAT_STALE_SECONDS: z.coerce.number().int().positive().default(180),
+  HEALTH_REQUIRE_ESCALATION_WORKER: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .default(defaultRequireEscalationWorker ? "true" : "false"),
   MES_KPI_DRIVER: z.enum(["mock", "http"]).default("mock"),
   MES_KPI_BASE_URL: z.string().default(""),
   MES_KPI_TIMEOUT_MS: z.coerce.number().int().positive().default(1500),

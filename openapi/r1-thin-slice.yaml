@@ -1362,6 +1362,54 @@ components:
           items:
             $ref: '#/components/schemas/MesPmTaskItem'
 
+    HealthReadinessCheck:
+      type: object
+      required: [healthy, required, latencyMs]
+      properties:
+        healthy:
+          type: boolean
+        required:
+          type: boolean
+        latencyMs:
+          type: integer
+        error:
+          type: string
+          nullable: true
+
+    WorkerReadinessCheck:
+      allOf:
+        - $ref: '#/components/schemas/HealthReadinessCheck'
+        - type: object
+          properties:
+            status:
+              type: string
+              enum: [starting, healthy, error, stopped]
+            stale:
+              type: boolean
+            ageSeconds:
+              type: integer
+
+    HealthReadyResponse:
+      type: object
+      required: [status, time, checks]
+      properties:
+        status:
+          type: string
+          enum: [ready, degraded, not_ready]
+        time:
+          type: string
+          format: date-time
+        checks:
+          type: object
+          required: [database, redis, mesEscalationsWorker]
+          properties:
+            database:
+              $ref: '#/components/schemas/HealthReadinessCheck'
+            redis:
+              $ref: '#/components/schemas/HealthReadinessCheck'
+            mesEscalationsWorker:
+              $ref: '#/components/schemas/WorkerReadinessCheck'
+
 paths:
   /health:
     get:
@@ -1381,6 +1429,36 @@ paths:
                   time:
                     type: string
                     format: date-time
+
+  /health/ready:
+    get:
+      summary: Readiness health check with dependency states
+      security: []
+      responses:
+        '200':
+          description: Required checks healthy (optional checks may be degraded)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReadyResponse'
+        '503':
+          description: One or more required checks failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReadyResponse'
+
+  /metrics:
+    get:
+      summary: Prometheus metrics endpoint (internal network use)
+      security: []
+      responses:
+        '200':
+          description: Prometheus text exposition format
+          content:
+            text/plain:
+              schema:
+                type: string
 
   /auth/login:
     post:

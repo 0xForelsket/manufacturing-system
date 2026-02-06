@@ -113,6 +113,13 @@ enum ShiftHandoverStatus {
   signed_off
 }
 
+enum WorkerRuntimeStatus {
+  starting
+  healthy
+  error
+  stopped
+}
+
 model User {
   id                       String               @id @default(cuid())
   email                    String               @unique
@@ -562,6 +569,28 @@ model ShiftHandoverEntry {
   @@index([line, createdAt])
   @@index([exceptionId, createdAt])
   @@index([createdByUserId, createdAt])
+}
+
+model WorkerHeartbeat {
+  id                  String              @id @default(cuid())
+  workerName          String              @unique
+  status              WorkerRuntimeStatus
+  intervalSeconds     Int
+  startedAt           DateTime
+  lastHeartbeatAt     DateTime
+  lastSuccessAt       DateTime?
+  lastErrorAt         DateTime?
+  lastErrorMessage    String?
+  lastCycleDurationMs Int?
+  lastScanned         Int?
+  lastEscalated       Int?
+  totalCycles         Int                 @default(0)
+  totalEscalated      Int                 @default(0)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  @@index([status, lastHeartbeatAt])
+  @@index([workerName, updatedAt])
 }
 
 model ChangeoverStandard {

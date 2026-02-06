@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { ZodError } from "zod";
 import { AppError } from "../lib/errors.js";
+import { logger } from "../lib/logger.js";
 
 export function notFoundHandler(req: Request, res: Response): void {
   res.status(404).json({
@@ -12,7 +13,22 @@ export function notFoundHandler(req: Request, res: Response): void {
 }
 
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction): void {
+  const request = _req;
+  const context = {
+    requestId: request.requestId ?? null,
+    method: request.method,
+    path: request.path
+  };
+
   if (err instanceof ZodError) {
+    logger.warn(
+      {
+        ...context,
+        code: "VALIDATION_ERROR",
+        details: err.flatten()
+      },
+      "Request validation failed"
+    );
     res.status(422).json({
       error: {
         code: "VALIDATION_ERROR",
@@ -24,6 +40,16 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
   }
 
   if (err instanceof AppError) {
+    const level = err.statusCode >= 500 ? "error" : "warn";
+    logger[level](
+      {
+        ...context,
+        statusCode: err.statusCode,
+        code: err.code,
+        details: err.details ?? null
+      },
+      err.message
+    );
     res.status(err.statusCode).json({
       error: {
         code: err.code,
@@ -34,6 +60,13 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     return;
   }
 
+  logger.error(
+    {
+      ...context,
+      error: err instanceof Error ? { name: err.name, message: err.message, stack: err.stack } : err
+    },
+    "Unexpected server error"
+  );
   res.status(500).json({
     error: {
       code: "INTERNAL_ERROR",
