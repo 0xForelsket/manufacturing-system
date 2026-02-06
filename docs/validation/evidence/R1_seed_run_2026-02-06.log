@@ -1,0 +1,7 @@
+$ tsx prisma/run-seed.ts
+Seeded thin-slice dataset {
+  operatorId: 'cmlag1scp0000ch0mtn2k5swb',
+  supervisorId: 'cmlag1scw0001ch0mvb93xebm',
+  outsiderId: 'cmlag1sd00002ch0mq46tr5ar',
+  instructionId: 'cmlag1sdi0009ch0mu0wmkris'
+}

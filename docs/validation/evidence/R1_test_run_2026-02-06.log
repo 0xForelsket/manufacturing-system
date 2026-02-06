@@ -1,0 +1,25 @@
+$ vitest run
+
+ RUN  v3.2.4 /home/sdhui/projects/training
+
+ ↓ tests/redis-worker.integration.test.ts (1 test | 1 skipped)
+ ✓ tests/thin-slice.test.ts (13 tests) 30393ms
+   ✓ R1 thin slice with hardened auth and scoped RBAC > issues tokens via login endpoint  1977ms
+   ✓ R1 thin slice with hardened auth and scoped RBAC > locks account after repeated failed login attempts  2807ms
+   ✓ R1 thin slice with hardened auth and scoped RBAC > rate limits repeated login attempts  1561ms
+   ✓ R1 thin slice with hardened auth and scoped RBAC > rejects requests with missing auth header  1847ms
+   ✓ R1 thin slice with hardened auth and scoped RBAC > resolves scan context for an in-scope user  2155ms
+   ✓ R1 thin slice with hardened auth and scoped RBAC > blocks out-of-scope user from line-restricted asset  2072ms
+   ✓ R1 thin slice with hardened auth and scoped RBAC > returns published work instruction details for in-scope user  2086ms
+   ✓ R1 thin slice with hardened auth and scoped RBAC > locks signature re-auth after repeated invalid credential attempts  4204ms
+   ✓ R1 thin slice with hardened auth and scoped RBAC > creates signature with re-auth and writes audit event  2508ms
+   ✓ R1 thin slice with hardened auth and scoped RBAC > blocks operator from audit endpoint without audit permission  2247ms
+   ✓ R1 thin slice with hardened auth and scoped RBAC > creates issue, enqueues notification, and writes audit events  2230ms
+   ✓ R1 thin slice with hardened auth and scoped RBAC > rotates refresh tokens and rejects token reuse  2217ms
+   ✓ R1 thin slice with hardened auth and scoped RBAC > revokes current session on logout  2478ms
+
+ Test Files  1 passed | 1 skipped (2)
+      Tests  13 passed | 1 skipped (14)
+   Start at  13:27:38
+   Duration  31.19s (transform 202ms, setup 0ms, collect 707ms, tests 30.39s, environment 1ms, prepare 181ms)
+

@@ -1,0 +1,918 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AssetType {
+  machine
+  workstation
+  line
+}
+
+enum ScopeType {
+  site
+  department
+  line
+  asset
+}
+
+enum InstructionVersionStatus {
+  draft
+  review
+  published
+  archived
+}
+
+enum SignatureMethod {
+  pin
+  password
+}
+
+enum SignatureMeaning {
+  AUTHOR
+  REVIEWER
+  APPROVER
+  COMPLETED_BY
+  VERIFIED_BY
+}
+
+enum IssueStatus {
+  open
+  in_progress
+  resolved
+  closed
+}
+
+enum IssuePriority {
+  low
+  medium
+  high
+  critical
+}
+
+enum FormTemplateStatus {
+  active
+  archived
+}
+
+enum FormFieldType {
+  text
+  number
+  boolean
+  select
+}
+
+enum FeedPostType {
+  announcement
+  call_for_help
+}
+
+enum SkillAssignmentStatus {
+  assigned
+  in_progress
+  completed
+}
+
+enum HuddleCardStatus {
+  open
+  in_progress
+  blocked
+  done
+}
+
+enum WorkOrderStatus {
+  planned
+  in_progress
+  completed
+  cancelled
+}
+
+enum WorkOrderOperationStatus {
+  planned
+  in_progress
+  completed
+  skipped
+}
+
+enum ProductionEventType {
+  good_count
+  scrap_count
+  hold
+  release
+  note
+}
+
+enum NonconformanceStatus {
+  open
+  contained
+  resolved
+  closed
+}
+
+enum QualityCheckResult {
+  pass
+  fail
+  hold
+}
+
+enum MesExceptionStatus {
+  open
+  acknowledged
+  resolved
+}
+
+enum ChangeoverRunStatus {
+  planned
+  in_progress
+  completed
+  cancelled
+}
+
+enum MaintenanceWindowStatus {
+  scheduled
+  completed
+  cancelled
+}
+
+enum PmTaskStatus {
+  open
+  in_progress
+  resolved
+  cancelled
+}
+
+enum IntegrationSyncStatus {
+  queued
+  processing
+  completed
+  failed
+}
+
+model User {
+  id                       String               @id @default(cuid())
+  email                    String               @unique
+  displayName              String
+  role                     String
+  authSecret               String
+  loginFailedAttempts      Int                  @default(0)
+  loginLockedUntil         DateTime?
+  signatureFailedAttempts  Int                  @default(0)
+  signatureLockedUntil     DateTime?
+  createdAt                DateTime             @default(now())
+  signatures               ESignature[]
+  auditEvents              AuditEvent[]         @relation("AuditActor")
+  reportedIssues           Issue[]              @relation("IssueReporter")
+  assignedIssues           Issue[]              @relation("IssueAssignee")
+  resolvedIssues           Issue[]              @relation("IssueResolver")
+  issueAssignmentsMade     IssueAssignment[]    @relation("IssueAssignedBy")
+  issueAssignmentsReceived IssueAssignment[]    @relation("IssueAssignedTo")
+  issueStatusChanges       IssueStatusHistory[] @relation("IssueStatusChangedBy")
+  formSubmissions          FormSubmission[]     @relation("FormSubmittedBy")
+  feedPosts                FeedPost[]           @relation("FeedAuthor")
+  createdSkills            Skill[]              @relation("SkillCreatedBy")
+  assignedSkills           SkillAssignment[]    @relation("SkillAssignee")
+  skillAssignmentsIssued   SkillAssignment[]    @relation("SkillAssignedBy")
+  completedSkillAssignments SkillAssignment[]   @relation("SkillCompletedBy")
+  huddleCardsOwned         HuddleCard[]         @relation("HuddleOwner")
+  huddleCardsCreated       HuddleCard[]         @relation("HuddleCreator")
+  workOrdersCreated        WorkOrder[]          @relation("WorkOrderCreatedBy")
+  workOrdersStarted        WorkOrder[]          @relation("WorkOrderStartedBy")
+  workOrdersCompleted      WorkOrder[]          @relation("WorkOrderCompletedBy")
+  assignedWorkOrderOperations WorkOrderOperation[] @relation("WorkOrderOperationAssignee")
+  productionEvents         ProductionEvent[]    @relation("ProductionEventActor")
+  downtimeEventsCreated    DowntimeEvent[]      @relation("DowntimeEventCreatedBy")
+  nonconformancesCreated   Nonconformance[]     @relation("NonconformanceCreatedBy")
+  nonconformancesResolved  Nonconformance[]     @relation("NonconformanceResolvedBy")
+  mesExceptionsRaised      MesException[]       @relation("MesExceptionRaisedBy")
+  mesExceptionsAcknowledged MesException[]      @relation("MesExceptionAcknowledgedBy")
+  mesExceptionsResolved    MesException[]       @relation("MesExceptionResolvedBy")
+  changeoverStandardsCreated ChangeoverStandard[] @relation("ChangeoverStandardCreatedBy")
+  changeoverRunsCreated    ChangeoverRun[]      @relation("ChangeoverRunCreatedBy")
+  changeoverRunsClosed     ChangeoverRun[]      @relation("ChangeoverRunClosedBy")
+  maintenanceWindowsCreated MaintenanceWindow[] @relation("MaintenanceWindowCreatedBy")
+  maintenanceWindowsClosed MaintenanceWindow[]  @relation("MaintenanceWindowClosedBy")
+  pmTasksCreated          PmTask[]             @relation("PmTaskCreatedBy")
+  pmTasksResolved         PmTask[]             @relation("PmTaskResolvedBy")
+  qualityChecks            QualityCheck[]       @relation("QualityCheckCreatedBy")
+  materialLotsReceived     MaterialLot[]        @relation("MaterialLotReceivedBy")
+  lotConsumptions          LotConsumption[]     @relation("LotConsumptionActor")
+  integrationSyncJobsTriggered IntegrationSyncJob[] @relation("IntegrationSyncTriggeredBy")
+  scopes                   UserScope[]
+  sessions                 AuthSession[]
+}
+
+model Machine {
+  id              String            @id
+  name            String
+  line            String
+  workstation     String?
+  createdAt       DateTime          @default(now())
+  instructions    WorkInstruction[]
+  issues          Issue[]
+  formTemplates   FormTemplate[]
+  formSubmissions FormSubmission[]
+  feedPosts       FeedPost[]
+  workOrders      WorkOrder[]
+  productionEvents ProductionEvent[]
+  downtimeEvents  DowntimeEvent[]
+  nonconformances Nonconformance[]
+  mesExceptions   MesException[]
+  changeoverStandards ChangeoverStandard[]
+  changeoverRuns  ChangeoverRun[]
+  maintenanceWindows MaintenanceWindow[]
+  pmTasks         PmTask[]
+  qualityChecks   QualityCheck[]
+  assetCodes      AssetCode[]
+}
+
+model AssetCode {
+  id        String    @id @default(cuid())
+  assetType AssetType
+  assetId   String
+  codeValue String    @unique
+  label     String?
+  machineId String?
+  machine   Machine?  @relation(fields: [machineId], references: [id])
+  createdAt DateTime  @default(now())
+
+  @@index([assetType, assetId])
+}
+
+model WorkInstruction {
+  id          String               @id @default(cuid())
+  machineId   String
+  machine     Machine              @relation(fields: [machineId], references: [id])
+  title       String
+  createdById String?
+  createdAt   DateTime             @default(now())
+  versions    InstructionVersion[]
+  skills      Skill[]              @relation("InstructionRetrainingSkill")
+
+  @@index([machineId])
+}
+
+model InstructionVersion {
+  id                String                   @id @default(cuid())
+  workInstructionId String
+  workInstruction   WorkInstruction          @relation(fields: [workInstructionId], references: [id])
+  version           Int
+  status            InstructionVersionStatus
+  content           Json
+  publishedAt       DateTime?
+  approvedById      String?
+  createdAt         DateTime                 @default(now())
+  skillAssignments  SkillAssignment[]        @relation("SkillAssignmentInstructionVersion")
+
+  @@unique([workInstructionId, version])
+  @@index([workInstructionId, status])
+}
+
+model ESignature {
+  id              String           @id @default(cuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id])
+  documentType    String
+  documentId      String
+  documentVersion Int
+  meaning         SignatureMeaning
+  method          SignatureMethod
+  ipAddress       String
+  deviceId        String
+  contentHash     String
+  metadata        Json?
+  signedAt        DateTime         @default(now())
+
+  @@index([documentType, documentId, signedAt])
+}
+
+model AuditEvent {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  actorUser   User?    @relation("AuditActor", fields: [actorUserId], references: [id])
+  action      String
+  entityType  String
+  entityId    String
+  metadata    Json?
+  occurredAt  DateTime @default(now())
+
+  @@index([entityType, entityId, occurredAt])
+  @@index([actorUserId])
+}
+
+model Issue {
+  id               String               @id @default(cuid())
+  reporterUserId   String
+  reporter         User                 @relation("IssueReporter", fields: [reporterUserId], references: [id])
+  assignedToUserId String?
+  assignedTo       User?                @relation("IssueAssignee", fields: [assignedToUserId], references: [id])
+  resolvedByUserId String?
+  resolvedBy       User?                @relation("IssueResolver", fields: [resolvedByUserId], references: [id])
+  machineId        String
+  machine          Machine              @relation(fields: [machineId], references: [id])
+  category         String
+  priority         IssuePriority
+  title            String
+  description      String
+  status           IssueStatus          @default(open)
+  resolvedAt       DateTime?
+  operationId      String?              @unique
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  assignments      IssueAssignment[]
+  statusHistory    IssueStatusHistory[]
+
+  @@index([machineId, status])
+  @@index([reporterUserId])
+  @@index([assignedToUserId])
+  @@index([resolvedByUserId])
+}
+
+model IssueAssignment {
+  id               String   @id @default(cuid())
+  issueId          String
+  issue            Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  assignedToUserId String
+  assignedTo       User     @relation("IssueAssignedTo", fields: [assignedToUserId], references: [id])
+  assignedByUserId String
+  assignedBy       User     @relation("IssueAssignedBy", fields: [assignedByUserId], references: [id])
+  createdAt        DateTime @default(now())
+
+  @@index([issueId, createdAt])
+  @@index([assignedToUserId])
+  @@index([assignedByUserId])
+}
+
+model IssueStatusHistory {
+  id              String       @id @default(cuid())
+  issueId         String
+  issue           Issue        @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  fromStatus      IssueStatus?
+  toStatus        IssueStatus
+  changedByUserId String
+  changedBy       User         @relation("IssueStatusChangedBy", fields: [changedByUserId], references: [id])
+  note            String?
+  operationId     String?      @unique
+  createdAt       DateTime     @default(now())
+
+  @@index([issueId, createdAt])
+  @@index([changedByUserId])
+}
+
+model FormTemplate {
+  id          String             @id @default(cuid())
+  machineId   String
+  machine     Machine            @relation(fields: [machineId], references: [id])
+  title       String
+  description String?
+  status      FormTemplateStatus @default(active)
+  createdById String?
+  createdAt   DateTime           @default(now())
+  fields      FormField[]
+  submissions FormSubmission[]
+
+  @@index([machineId, status])
+}
+
+model FormField {
+  id         String                @id @default(cuid())
+  templateId String
+  template   FormTemplate          @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  key        String
+  label      String
+  type       FormFieldType
+  required   Boolean               @default(false)
+  order      Int
+  options    Json?
+  createdAt  DateTime              @default(now())
+  values     FormSubmissionValue[]
+
+  @@unique([templateId, key])
+  @@index([templateId, order])
+}
+
+model FormSubmission {
+  id                String                @id @default(cuid())
+  templateId        String
+  template          FormTemplate          @relation(fields: [templateId], references: [id])
+  machineId         String
+  machine           Machine               @relation(fields: [machineId], references: [id])
+  submittedByUserId String
+  submittedBy       User                  @relation("FormSubmittedBy", fields: [submittedByUserId], references: [id])
+  status            String                @default("submitted")
+  operationId       String?               @unique
+  createdAt         DateTime              @default(now())
+  values            FormSubmissionValue[]
+
+  @@index([templateId, createdAt])
+  @@index([machineId, createdAt])
+  @@index([submittedByUserId])
+}
+
+model FormSubmissionValue {
+  id           String         @id @default(cuid())
+  submissionId String
+  submission   FormSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  fieldId      String
+  field        FormField      @relation(fields: [fieldId], references: [id])
+  value        Json
+  createdAt    DateTime       @default(now())
+
+  @@unique([submissionId, fieldId])
+  @@index([fieldId])
+}
+
+model FeedPost {
+  id           String       @id @default(cuid())
+  authorUserId String
+  author       User         @relation("FeedAuthor", fields: [authorUserId], references: [id])
+  line         String
+  machineId    String?
+  machine      Machine?     @relation(fields: [machineId], references: [id])
+  type         FeedPostType
+  title        String
+  message      String
+  operationId  String?      @unique
+  createdAt    DateTime     @default(now())
+
+  @@index([line, createdAt])
+  @@index([machineId, createdAt])
+  @@index([authorUserId])
+}
+
+model Skill {
+  id              String            @id @default(cuid())
+  key             String            @unique
+  name            String
+  description     String?
+  line            String
+  active          Boolean           @default(true)
+  retrainingOnPublish Boolean       @default(false)
+  sourceInstructionId String?
+  sourceInstruction   WorkInstruction? @relation("InstructionRetrainingSkill", fields: [sourceInstructionId], references: [id], onDelete: SetNull)
+  createdByUserId String
+  createdBy       User              @relation("SkillCreatedBy", fields: [createdByUserId], references: [id])
+  createdAt       DateTime          @default(now())
+  assignments     SkillAssignment[]
+
+  @@index([line, active])
+  @@index([createdByUserId])
+  @@index([sourceInstructionId, line, active])
+  @@unique([sourceInstructionId])
+}
+
+model SkillAssignment {
+  id                String                @id @default(cuid())
+  skillId           String
+  skill             Skill                 @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  assigneeUserId    String
+  assignee          User                  @relation("SkillAssignee", fields: [assigneeUserId], references: [id])
+  assignedByUserId  String
+  assignedBy        User                  @relation("SkillAssignedBy", fields: [assignedByUserId], references: [id])
+  line              String
+  status            SkillAssignmentStatus @default(assigned)
+  dueAt             DateTime?
+  completedAt       DateTime?
+  completedByUserId String?
+  completedBy       User?                 @relation("SkillCompletedBy", fields: [completedByUserId], references: [id])
+  triggeredByInstructionVersionId String?
+  triggeredByInstructionVersion   InstructionVersion? @relation("SkillAssignmentInstructionVersion", fields: [triggeredByInstructionVersionId], references: [id], onDelete: SetNull)
+  note              String?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  @@index([line, status, createdAt])
+  @@index([assigneeUserId, status])
+  @@index([skillId, assigneeUserId, createdAt])
+  @@index([assignedByUserId])
+  @@index([completedByUserId])
+  @@index([triggeredByInstructionVersionId])
+  @@unique([skillId, assigneeUserId, triggeredByInstructionVersionId])
+}
+
+model HuddleCard {
+  id              String           @id @default(cuid())
+  line            String
+  title           String
+  description     String?
+  status          HuddleCardStatus @default(open)
+  ownerUserId     String?
+  owner           User?            @relation("HuddleOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  dueAt           DateTime?
+  createdByUserId String
+  createdBy       User             @relation("HuddleCreator", fields: [createdByUserId], references: [id])
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([line, status, dueAt])
+  @@index([ownerUserId, status])
+  @@index([createdByUserId, createdAt])
+}
+
+model WorkOrder {
+  id                String          @id @default(cuid())
+  line              String
+  machineId         String?
+  machine           Machine?        @relation(fields: [machineId], references: [id])
+  orderCode         String          @unique
+  partNumber        String
+  description       String?
+  targetQuantity    Int
+  priority          Int             @default(3)
+  plannedDurationMinutes Int?
+  producedQuantity  Int             @default(0)
+  scrapQuantity     Int             @default(0)
+  status            WorkOrderStatus @default(planned)
+  scheduledStartAt  DateTime?
+  scheduledEndAt    DateTime?
+  dueAt             DateTime?
+  schedulerNote     String?
+  startedAt         DateTime?
+  startedByUserId   String?
+  startedBy         User?           @relation("WorkOrderStartedBy", fields: [startedByUserId], references: [id], onDelete: SetNull)
+  completedAt       DateTime?
+  completedByUserId String?
+  completedBy       User?           @relation("WorkOrderCompletedBy", fields: [completedByUserId], references: [id], onDelete: SetNull)
+  createdByUserId   String
+  createdBy         User            @relation("WorkOrderCreatedBy", fields: [createdByUserId], references: [id])
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  operations        WorkOrderOperation[]
+  productionEvents  ProductionEvent[]
+  downtimeEvents    DowntimeEvent[]
+  nonconformances   Nonconformance[]
+  mesExceptions     MesException[]
+  changeoverRuns    ChangeoverRun[]
+  qualityChecks     QualityCheck[]
+  lotConsumptions   LotConsumption[]
+  integrationSyncJobs IntegrationSyncJob[]
+
+  @@index([line, status, scheduledStartAt])
+  @@index([line, status, priority, scheduledStartAt])
+  @@index([line, status, dueAt])
+  @@index([machineId, status])
+  @@index([createdByUserId, createdAt])
+}
+
+model WorkOrderOperation {
+  id              String                   @id @default(cuid())
+  workOrderId     String
+  workOrder       WorkOrder                @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  sequence        Int
+  code            String
+  name            String
+  status          WorkOrderOperationStatus @default(planned)
+  assignedUserId  String?
+  assignedUser    User?                    @relation("WorkOrderOperationAssignee", fields: [assignedUserId], references: [id], onDelete: SetNull)
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+
+  @@unique([workOrderId, sequence])
+  @@index([workOrderId, status])
+  @@index([assignedUserId, status])
+}
+
+model ProductionEvent {
+  id          String              @id @default(cuid())
+  workOrderId String
+  workOrder   WorkOrder           @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  line        String
+  machineId   String?
+  machine     Machine?            @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  actorUserId String
+  actor       User                @relation("ProductionEventActor", fields: [actorUserId], references: [id])
+  type        ProductionEventType
+  quantity    Int?
+  note        String?
+  metadata    Json?
+  occurredAt  DateTime            @default(now())
+  createdAt   DateTime            @default(now())
+
+  @@index([workOrderId, occurredAt])
+  @@index([line, occurredAt])
+  @@index([machineId, occurredAt])
+  @@index([actorUserId, occurredAt])
+}
+
+model DowntimeEvent {
+  id              String   @id @default(cuid())
+  workOrderId     String?
+  workOrder       WorkOrder? @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
+  line            String
+  machineId       String?
+  machine         Machine? @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  reasonCode      String
+  comment         String?
+  startedAt       DateTime
+  endedAt         DateTime?
+  createdByUserId String
+  createdBy       User     @relation("DowntimeEventCreatedBy", fields: [createdByUserId], references: [id])
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([line, startedAt])
+  @@index([machineId, startedAt])
+  @@index([workOrderId, startedAt])
+  @@index([createdByUserId, createdAt])
+}
+
+model Nonconformance {
+  id               String              @id @default(cuid())
+  line             String
+  machineId        String?
+  machine          Machine?            @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  workOrderId      String?
+  workOrder        WorkOrder?          @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
+  lotId            String?
+  lot              MaterialLot?        @relation(fields: [lotId], references: [id], onDelete: SetNull)
+  category         String
+  severity         String
+  status           NonconformanceStatus @default(open)
+  description      String
+  disposition      String?
+  createdByUserId  String
+  createdBy        User                @relation("NonconformanceCreatedBy", fields: [createdByUserId], references: [id])
+  resolvedByUserId String?
+  resolvedBy       User?               @relation("NonconformanceResolvedBy", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  resolvedAt       DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@index([line, status, createdAt])
+  @@index([machineId, status])
+  @@index([workOrderId, status])
+  @@index([lotId, status])
+  @@index([createdByUserId, createdAt])
+  @@index([resolvedByUserId, resolvedAt])
+}
+
+model MesException {
+  id                   String             @id @default(cuid())
+  line                 String
+  machineId            String?
+  machine              Machine?           @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  workOrderId          String?
+  workOrder            WorkOrder?         @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
+  type                 String
+  severity             String
+  title                String
+  description          String?
+  status               MesExceptionStatus @default(open)
+  raisedByUserId       String
+  raisedBy             User               @relation("MesExceptionRaisedBy", fields: [raisedByUserId], references: [id])
+  acknowledgedByUserId String?
+  acknowledgedBy       User?              @relation("MesExceptionAcknowledgedBy", fields: [acknowledgedByUserId], references: [id], onDelete: SetNull)
+  acknowledgedAt       DateTime?
+  acknowledgementNote  String?
+  resolvedByUserId     String?
+  resolvedBy           User?              @relation("MesExceptionResolvedBy", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  resolvedAt           DateTime?
+  resolutionNote       String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@index([line, status, createdAt])
+  @@index([machineId, status])
+  @@index([workOrderId, status])
+  @@index([raisedByUserId, createdAt])
+  @@index([acknowledgedByUserId, acknowledgedAt])
+  @@index([resolvedByUserId, resolvedAt])
+}
+
+model ChangeoverStandard {
+  id              String         @id @default(cuid())
+  line            String
+  machineId       String?
+  machine         Machine?       @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  name            String
+  description     String?
+  expectedMinutes Int
+  steps           Json?
+  active          Boolean        @default(true)
+  createdByUserId String
+  createdBy       User           @relation("ChangeoverStandardCreatedBy", fields: [createdByUserId], references: [id])
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  runs            ChangeoverRun[]
+
+  @@index([line, active, createdAt])
+  @@index([machineId, active])
+  @@index([createdByUserId, createdAt])
+}
+
+model ChangeoverRun {
+  id              String            @id @default(cuid())
+  line            String
+  machineId       String?
+  machine         Machine?          @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  workOrderId     String?
+  workOrder       WorkOrder?        @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
+  standardId      String?
+  standard        ChangeoverStandard? @relation(fields: [standardId], references: [id], onDelete: SetNull)
+  status          ChangeoverRunStatus @default(planned)
+  plannedStartAt  DateTime?
+  startedAt       DateTime?
+  endedAt         DateTime?
+  expectedMinutes Int
+  actualMinutes   Int?
+  setupLossMinutes Int?
+  note            String?
+  createdByUserId String
+  createdBy       User              @relation("ChangeoverRunCreatedBy", fields: [createdByUserId], references: [id])
+  closedByUserId  String?
+  closedBy        User?             @relation("ChangeoverRunClosedBy", fields: [closedByUserId], references: [id], onDelete: SetNull)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([line, status, plannedStartAt])
+  @@index([machineId, status, plannedStartAt])
+  @@index([workOrderId, status])
+  @@index([standardId, createdAt])
+  @@index([createdByUserId, createdAt])
+  @@index([closedByUserId, updatedAt])
+}
+
+model MaintenanceWindow {
+  id              String                 @id @default(cuid())
+  line            String
+  machineId       String?
+  machine         Machine?               @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  title           String
+  reason          String?
+  startsAt        DateTime
+  endsAt          DateTime
+  status          MaintenanceWindowStatus @default(scheduled)
+  createdByUserId String
+  createdBy       User                   @relation("MaintenanceWindowCreatedBy", fields: [createdByUserId], references: [id])
+  closedByUserId  String?
+  closedBy        User?                  @relation("MaintenanceWindowClosedBy", fields: [closedByUserId], references: [id], onDelete: SetNull)
+  closedAt        DateTime?
+  closureNote     String?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  @@index([line, status, startsAt])
+  @@index([machineId, status, startsAt])
+  @@index([createdByUserId, createdAt])
+  @@index([closedByUserId, closedAt])
+}
+
+model PmTask {
+  id               String      @id @default(cuid())
+  line             String
+  machineId        String?
+  machine          Machine?    @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  title            String
+  description      String?
+  dueAt            DateTime?
+  status           PmTaskStatus @default(open)
+  lockPlanning     Boolean     @default(true)
+  createdByUserId  String
+  createdBy        User        @relation("PmTaskCreatedBy", fields: [createdByUserId], references: [id])
+  resolvedByUserId String?
+  resolvedBy       User?       @relation("PmTaskResolvedBy", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  resolvedAt       DateTime?
+  resolutionNote   String?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  @@index([line, status, dueAt])
+  @@index([line, lockPlanning, status])
+  @@index([machineId, status, dueAt])
+  @@index([createdByUserId, createdAt])
+  @@index([resolvedByUserId, resolvedAt])
+}
+
+model QualityCheck {
+  id              String            @id @default(cuid())
+  line            String
+  machineId       String?
+  machine         Machine?          @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  workOrderId     String?
+  workOrder       WorkOrder?        @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
+  checkpoint      String
+  result          QualityCheckResult
+  measuredValue   Float?
+  measuredUnit    String?
+  note            String?
+  createdByUserId String
+  createdBy       User              @relation("QualityCheckCreatedBy", fields: [createdByUserId], references: [id])
+  checkedAt       DateTime          @default(now())
+  createdAt       DateTime          @default(now())
+
+  @@index([line, checkedAt])
+  @@index([machineId, checkedAt])
+  @@index([workOrderId, checkedAt])
+  @@index([createdByUserId, checkedAt])
+}
+
+model MaterialLot {
+  id                String         @id @default(cuid())
+  lotCode           String         @unique
+  partNumber        String
+  line              String
+  supplier          String?
+  quantityReceived  Int
+  quantityRemaining Int
+  receivedByUserId  String
+  receivedBy        User           @relation("MaterialLotReceivedBy", fields: [receivedByUserId], references: [id])
+  receivedAt        DateTime       @default(now())
+  createdAt         DateTime       @default(now())
+  consumptions      LotConsumption[]
+  nonconformances   Nonconformance[]
+
+  @@index([line, receivedAt])
+  @@index([partNumber, receivedAt])
+  @@index([receivedByUserId, receivedAt])
+}
+
+model LotConsumption {
+  id          String     @id @default(cuid())
+  lotId       String
+  lot         MaterialLot @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  workOrderId String
+  workOrder   WorkOrder  @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  quantity    Int
+  actorUserId String
+  actor       User       @relation("LotConsumptionActor", fields: [actorUserId], references: [id])
+  consumedAt  DateTime   @default(now())
+  createdAt   DateTime   @default(now())
+
+  @@index([lotId, consumedAt])
+  @@index([workOrderId, consumedAt])
+  @@index([actorUserId, consumedAt])
+}
+
+model IntegrationSyncJob {
+  id                String                @id @default(cuid())
+  line              String
+  system            String
+  direction         String
+  status            IntegrationSyncStatus @default(queued)
+  entityType        String
+  entityId          String
+  workOrderId       String?
+  workOrder         WorkOrder?            @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
+  payload           Json?
+  lastError         String?
+  attemptCount      Int                   @default(0)
+  nextRetryAt       DateTime?
+  triggeredByUserId String?
+  triggeredBy       User?                 @relation("IntegrationSyncTriggeredBy", fields: [triggeredByUserId], references: [id], onDelete: SetNull)
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  @@index([line, status, createdAt])
+  @@index([status, nextRetryAt])
+  @@index([system, status, createdAt])
+  @@index([entityType, entityId, createdAt])
+  @@index([workOrderId, createdAt])
+  @@index([triggeredByUserId, createdAt])
+}
+
+model UserScope {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scopeType  ScopeType
+  scopeValue String
+  createdAt  DateTime  @default(now())
+
+  @@unique([userId, scopeType, scopeValue])
+  @@index([scopeType, scopeValue])
+  @@index([userId])
+}
+
+model AuthSession {
+  id              String         @id @default(cuid())
+  userId          String
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt       DateTime       @default(now())
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  lastRefreshedAt DateTime?
+  ipAddress       String?
+  userAgent       String?
+  refreshTokens   RefreshToken[]
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model RefreshToken {
+  id        String      @id @default(cuid())
+  sessionId String
+  session   AuthSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  tokenHash String      @unique
+  createdAt DateTime    @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  @@index([sessionId])
+  @@index([expiresAt])
+}

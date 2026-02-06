@@ -1,0 +1,9 @@
+RequirementID,SpecID,TestID,TestType,Status,EvidenceRef,Owner
+URS-001,FS-001,OQ-001,OQ,Passed,docs/validation/evidence/R1_test_run_2026-02-06.log,Engineering
+URS-002,FS-002,OQ-002,OQ,Passed,docs/validation/evidence/R1_validation_run_2026-02-06.json,Engineering
+URS-003,FS-003,OQ-003,OQ,Passed,docs/validation/evidence/R1_test_run_2026-02-06.log,Engineering
+URS-004,FS-004,OQ-004,OQ,Passed,docs/validation/evidence/R1_validation_run_2026-02-06.json,Engineering
+URS-005,FS-005,OQ-005,OQ,Passed,docs/validation/evidence/R1_test_run_2026-02-06.log,Engineering
+URS-006,FS-005,OQ-006,OQ,Passed,docs/validation/evidence/R1_validation_run_2026-02-06.json,Engineering
+URS-007,FS-006,OQ-007,OQ,Passed,docs/validation/evidence/R1_validation_run_2026-02-06.json,Engineering
+URS-008,FS-006,OQ-008,OQ,Passed,docs/validation/evidence/R1_validation_run_2026-02-06.json,Engineering

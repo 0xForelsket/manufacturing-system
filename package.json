@@ -1,0 +1,47 @@
+{
+  "name": "connected-worker-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "web:dev": "cd web && bun run dev",
+    "web:build": "cd web && bun run build",
+    "web:lint": "cd web && bun run lint",
+    "web:dev:e2e": "cd web && bun run dev --host 127.0.0.1 --port 4173",
+    "worker:notifications": "tsx src/workers/issue-notification-worker.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:watch": "vitest",
+    "test:redis": "REDIS_INTEGRATION=1 QUEUE_DRIVER=redis RATE_LIMIT_DRIVER=redis vitest run tests/redis-worker.integration.test.ts tests/redis-rate-limit.integration.test.ts",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate:dev": "prisma migrate dev",
+    "prisma:migrate:deploy": "prisma migrate deploy",
+    "db:seed": "tsx prisma/run-seed.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.4.1",
+    "bcryptjs": "^3.0.3",
+    "bullmq": "^5.67.3",
+    "dotenv": "^16.5.0",
+    "express": "^4.21.2",
+    "ioredis": "^5.9.2",
+    "jose": "^6.1.3",
+    "pino": "^9.7.0",
+    "pino-http": "^10.5.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.1",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.13.4",
+    "@types/supertest": "^6.0.2",
+    "prisma": "^6.4.1",
+    "supertest": "^7.1.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.7"
+  }
+}

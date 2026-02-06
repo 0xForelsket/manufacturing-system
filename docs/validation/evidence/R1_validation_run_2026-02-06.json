@@ -1,0 +1,29 @@
+{
+  "timestamp": "2026-02-06T05:30:46Z",
+  "coreFlow": {
+    "tokenType": "Bearer",
+    "meUser": "operator1@factory.local",
+    "machineId": "M-100",
+    "instructionId": "cmlag5szd0009ch0wbz0xgezq",
+    "signatureId": "cmlag5uzs000jch21k8rjdr31",
+    "issueId": "cmlag5v0l000nch21slb6qgim",
+    "notificationQueued": "true",
+    "notificationDriver": "redis",
+    "issueCreatedCount": 1,
+    "issueNotificationEnqueuedCount": 1
+  },
+  "negativeChecks": {
+    "missingAuthStatus": "401",
+    "outsiderScanStatus": "403",
+    "operatorAuditStatus": "403"
+  },
+  "sessionChecks": {
+    "oldRefreshReuseStatus": "401",
+    "logoutStatus": "204",
+    "postLogoutAccessStatus": "401"
+  },
+  "hardeningChecks": {
+    "loginLockStatus": "423",
+    "loginRateLimitStatus": "429"
+  }
+}

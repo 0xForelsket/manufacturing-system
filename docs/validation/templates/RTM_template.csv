@@ -1,0 +1,4 @@
+RequirementID,SpecID,TestID,TestType,Status,EvidenceRef,Owner
+URS-001,FS-001,IQ-001,IQ,Planned,,
+URS-001,FS-001,OQ-001,OQ,Planned,,
+URS-001,FS-001,PQ-001,PQ,Planned,,

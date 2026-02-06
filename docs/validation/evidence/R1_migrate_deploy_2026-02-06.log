@@ -1,0 +1,8 @@
+Environment variables loaded from .env
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "connected_worker", schema "public" at "localhost:55432"
+
+4 migrations found in prisma/migrations
+
+
+No pending migrations to apply.
