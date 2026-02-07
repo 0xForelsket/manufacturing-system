@@ -114,6 +114,7 @@ See detailed contracts in:
 - `docs/spec/r2_instruction_retraining_api_contracts.md`
 - `docs/spec/r2_skills_matrix_api_contracts.md`
 - `openapi/r1-thin-slice.yaml`
+- `openapi/generated-from-zod.yaml` (generated via Zod schemas)
 
 ## Validation Commands
 
@@ -121,6 +122,7 @@ See detailed contracts in:
 bun run test
 bun run build
 bun run openapi:lint
+bun run openapi:generate
 bun run web:lint
 bun run web:build
 bun run test:e2e

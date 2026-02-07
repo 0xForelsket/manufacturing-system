@@ -6,7 +6,7 @@ import { assertLineScope } from "../auth/permissions.js";
 import { AppError } from "../lib/errors.js";
 import { decodeCursorToken, encodeCursorToken } from "../lib/cursor.js";
 
-const querySchema = z.object({
+export const querySchema = z.object({
   entityType: z.string().min(1),
   entityId: z.string().min(1),
   action: z.string().optional(),
@@ -16,7 +16,7 @@ const querySchema = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(50)
 });
 
-const auditCursorSchema = z.object({
+export const auditCursorSchema = z.object({
   occurredAt: z.string().datetime(),
   id: z.string().min(1)
 });

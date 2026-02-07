@@ -11,16 +11,16 @@ import { env } from "../config.js";
 import { loginRateLimit } from "../middleware/rate-limit-policies.js";
 import { addMinutes } from "../lib/datetime.js";
 
-const loginBodySchema = z.object({
+export const loginBodySchema = z.object({
   email: z.string().email(),
   secret: z.string().min(1)
 });
 
-const refreshBodySchema = z.object({
+export const refreshBodySchema = z.object({
   refreshToken: z.string().min(32)
 });
 
-const logoutBodySchema = z
+export const logoutBodySchema = z
   .object({
     refreshToken: z.string().min(32).optional()
   })

@@ -62,6 +62,65 @@ export const workOrderBaseInclude = Prisma.validator<Prisma.WorkOrderInclude>()(
   }
 });
 
+export const mesPlannerTemplateInclude = Prisma.validator<Prisma.MesPlannerTemplateInclude>()({
+  createdBy: {
+    select: userSummarySelect
+  },
+  updatedBy: {
+    select: userSummarySelect
+  }
+});
+
+export const shiftHandoverTemplateInclude = Prisma.validator<Prisma.ShiftHandoverTemplateInclude>()({
+  createdBy: {
+    select: userSummarySelect
+  },
+  updatedBy: {
+    select: userSummarySelect
+  }
+});
+
+export const shiftHandoverExceptionSelect = Prisma.validator<Prisma.MesExceptionSelect>()({
+  id: true,
+  status: true,
+  title: true,
+  severity: true,
+  createdAt: true
+});
+
+export const shiftHandoverEntryInclude = Prisma.validator<Prisma.ShiftHandoverEntryInclude>()({
+  createdBy: {
+    select: userSummarySelect
+  },
+  exception: {
+    select: shiftHandoverExceptionSelect
+  }
+});
+
+export const shiftHandoverSummaryInclude = Prisma.validator<Prisma.ShiftHandoverInclude>()({
+  createdBy: {
+    select: userSummarySelect
+  },
+  signedOffBy: {
+    select: userSummarySelect
+  },
+  _count: {
+    select: {
+      entries: true
+    }
+  }
+});
+
+export const shiftHandoverDetailInclude = Prisma.validator<Prisma.ShiftHandoverInclude>()({
+  ...shiftHandoverSummaryInclude,
+  entries: {
+    orderBy: {
+      createdAt: "asc"
+    },
+    include: shiftHandoverEntryInclude
+  }
+});
+
 export const mesExceptionInclude = Prisma.validator<Prisma.MesExceptionInclude>()({
   raisedBy: {
     select: userSummarySelect
@@ -74,5 +133,30 @@ export const mesExceptionInclude = Prisma.validator<Prisma.MesExceptionInclude>(
   },
   resolvedBy: {
     select: userSummarySelect
+  }
+});
+
+export const exceptionEscalationPolicyInclude = Prisma.validator<Prisma.ExceptionEscalationPolicyInclude>()({
+  createdBy: {
+    select: userSummarySelect
+  },
+  updatedBy: {
+    select: userSummarySelect
+  }
+});
+
+export const exceptionEscalationEventInclude = Prisma.validator<Prisma.ExceptionEscalationEventInclude>()({
+  triggeredBy: {
+    select: userSummarySelect
+  },
+  exception: {
+    select: {
+      id: true,
+      status: true,
+      title: true,
+      severity: true,
+      createdAt: true,
+      line: true
+    }
   }
 });

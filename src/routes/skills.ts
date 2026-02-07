@@ -9,13 +9,13 @@ import { requirePermission } from "../middleware/rbac.js";
 import { createAuditEvent } from "../services/audit-service.js";
 import { skillAssignmentInclude } from "../services/includes.js";
 
-const skillListQuerySchema = z.object({
+export const skillListQuerySchema = z.object({
   line: z.string().min(1),
   active: z.coerce.boolean().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50)
 });
 
-const skillCreateBodySchema = z.object({
+export const skillCreateBodySchema = z.object({
   key: z
     .string()
     .min(3)
@@ -27,7 +27,7 @@ const skillCreateBodySchema = z.object({
   active: z.boolean().optional()
 });
 
-const skillAssignmentListQuerySchema = z.object({
+export const skillAssignmentListQuerySchema = z.object({
   line: z.string().min(1),
   userId: z.string().min(1).optional(),
   status: z.nativeEnum(SkillAssignmentStatus).optional(),
@@ -38,12 +38,12 @@ const skillAssignmentListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(100)
 });
 
-const skillAssignmentCursorSchema = z.object({
+export const skillAssignmentCursorSchema = z.object({
   createdAt: z.string().datetime(),
   assignmentId: z.string().min(1)
 });
 
-const skillAssignmentCreateBodySchema = z.object({
+export const skillAssignmentCreateBodySchema = z.object({
   skillId: z.string().min(1),
   assigneeUserId: z.string().min(1),
   line: z.string().min(1),
@@ -51,12 +51,12 @@ const skillAssignmentCreateBodySchema = z.object({
   note: z.string().max(1000).optional()
 });
 
-const skillAssignmentStatusBodySchema = z.object({
+export const skillAssignmentStatusBodySchema = z.object({
   status: z.nativeEnum(SkillAssignmentStatus),
   note: z.string().max(1000).optional()
 });
 
-const skillMatrixQuerySchema = z.object({
+export const skillMatrixQuerySchema = z.object({
   line: z.string().min(1),
   includeInactive: z.coerce.boolean().default(false)
 });

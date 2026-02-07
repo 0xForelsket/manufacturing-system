@@ -13,40 +13,40 @@ import { verifySecret } from "../auth/secret.js";
 import { env } from "../config.js";
 import { signatureReauthRateLimit } from "../middleware/rate-limit-policies.js";
 
-const getParamsSchema = z.object({
+export const getParamsSchema = z.object({
   instructionId: z.string().min(1)
 });
 
-const versionParamsSchema = z.object({
+export const versionParamsSchema = z.object({
   instructionId: z.string().min(1),
   version: z.coerce.number().int().positive()
 });
 
-const listQuerySchema = z.object({
+export const listQuerySchema = z.object({
   line: z.string().min(1),
   machineId: z.string().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50)
 });
 
-const signatureBodySchema = z.object({
+export const signatureBodySchema = z.object({
   method: z.nativeEnum(SignatureMethod),
   credential: z.string().min(1),
   meaning: z.string().min(1),
   deviceId: z.string().min(1)
 });
 
-const publishBodySchema = z.object({
+export const publishBodySchema = z.object({
   content: boundedJsonObjectSchema({ fieldName: "content", maxBytes: 262_144 }),
   assignRetraining: z.boolean().default(true),
   dueInDays: z.coerce.number().int().min(1).max(365).default(14),
   changeSummary: z.string().max(2_000).optional()
 });
 
-const versionsListQuerySchema = z.object({
+export const versionsListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20)
 });
 
-const versionDiffQuerySchema = z.object({
+export const versionDiffQuerySchema = z.object({
   baseVersion: z.string().optional()
 });
 

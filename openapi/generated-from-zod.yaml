@@ -1,0 +1,3019 @@
+openapi: 3.1.0
+info:
+  title: Standalone MES + Training API
+  version: 0.1.0
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    AuthLoginBody:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        secret:
+          type: string
+          minLength: 1
+      required:
+        - email
+        - secret
+    AuthRefreshBody:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+          minLength: 32
+      required:
+        - refreshToken
+    AuthLogoutBody:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+          minLength: 32
+    AuditQuery:
+      type: object
+      properties:
+        entityType:
+          type: string
+          minLength: 1
+        entityId:
+          type: string
+          minLength: 1
+        action:
+          type: string
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        cursor:
+          type: string
+          minLength: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 50
+      required:
+        - entityType
+        - entityId
+    WorkInstructionListQuery:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        machineId:
+          type: string
+          minLength: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      required:
+        - line
+    WorkInstructionParams:
+      type: object
+      properties:
+        instructionId:
+          type: string
+          minLength: 1
+      required:
+        - instructionId
+    WorkInstructionVersionParams:
+      type: object
+      properties:
+        instructionId:
+          type: string
+          minLength: 1
+        version:
+          type: integer
+          exclusiveMinimum: 0
+      required:
+        - instructionId
+        - version
+    WorkInstructionSignatureBody:
+      type: object
+      properties:
+        method:
+          type: string
+          enum:
+            - pin
+            - password
+        credential:
+          type: string
+          minLength: 1
+        meaning:
+          type: string
+          minLength: 1
+        deviceId:
+          type: string
+          minLength: 1
+      required:
+        - method
+        - credential
+        - meaning
+        - deviceId
+    WorkInstructionPublishBody:
+      type: object
+      properties:
+        content: {}
+        assignRetraining:
+          type: boolean
+          default: true
+        dueInDays:
+          type: integer
+          minimum: 1
+          maximum: 365
+          default: 14
+        changeSummary:
+          type: string
+          maxLength: 2000
+      required:
+        - content
+    WorkInstructionVersionsQuery:
+      type: object
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+    WorkInstructionVersionDiffQuery:
+      type: object
+      properties:
+        baseVersion:
+          type: string
+    SkillListQuery:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        active:
+          type:
+            - boolean
+            - "null"
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      required:
+        - line
+    SkillCreateBody:
+      type: object
+      properties:
+        key:
+          type: string
+          minLength: 3
+          maxLength: 64
+          pattern: ^[a-z0-9_:-]+$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 1000
+        line:
+          type: string
+          minLength: 1
+        active:
+          type: boolean
+      required:
+        - key
+        - name
+        - line
+    SkillAssignmentListQuery:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        userId:
+          type: string
+          minLength: 1
+        status:
+          type: string
+          enum:
+            - assigned
+            - in_progress
+            - completed
+        dueBefore:
+          type:
+            - string
+            - "null"
+        dueAfter:
+          type:
+            - string
+            - "null"
+        sort:
+          type: string
+          enum: &a3
+            - dueAt
+            - createdAt
+          default: createdAt
+        cursor:
+          type: string
+          minLength: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 100
+      required:
+        - line
+    SkillAssignmentCreateBody:
+      type: object
+      properties:
+        skillId:
+          type: string
+          minLength: 1
+        assigneeUserId:
+          type: string
+          minLength: 1
+        line:
+          type: string
+          minLength: 1
+        dueAt:
+          type:
+            - string
+            - "null"
+        note:
+          type: string
+          maxLength: 1000
+      required:
+        - skillId
+        - assigneeUserId
+        - line
+    SkillAssignmentStatusBody:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - assigned
+            - in_progress
+            - completed
+        note:
+          type: string
+          maxLength: 1000
+      required:
+        - status
+    SkillMatrixQuery:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        includeInactive:
+          type:
+            - boolean
+            - "null"
+          default: false
+      required:
+        - line
+    MesKpiQuery:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        machineId:
+          type: string
+          minLength: 1
+        windowMinutes:
+          type: integer
+          minimum: 5
+          maximum: 720
+          default: 60
+      required:
+        - line
+    WorkOrderCreateBody:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        machineId:
+          type: string
+          minLength: 1
+        orderCode:
+          type: string
+          minLength: 1
+          maxLength: 80
+        partNumber:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 2000
+        targetQuantity:
+          type: integer
+          exclusiveMinimum: 0
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+          default: 3
+        plannedDurationMinutes:
+          type: integer
+          minimum: 5
+          maximum: 1440
+        scheduledStartAt:
+          type:
+            - string
+            - "null"
+        dueAt:
+          type:
+            - string
+            - "null"
+        schedulerNote:
+          type: string
+          maxLength: 500
+        operations:
+          type: array
+          items:
+            type: object
+            properties:
+              sequence:
+                type: integer
+                minimum: 1
+                maximum: 9999
+              code:
+                type: string
+                minLength: 1
+                maxLength: 80
+              name:
+                type: string
+                minLength: 1
+                maxLength: 160
+              assignedUserId:
+                type: string
+                minLength: 1
+            required:
+              - sequence
+              - code
+              - name
+          minItems: 1
+          maxItems: 50
+      required:
+        - line
+        - orderCode
+        - partNumber
+        - targetQuantity
+        - operations
+    WorkOrderListQuery:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        machineId:
+          type: string
+          minLength: 1
+        status:
+          type: string
+          enum:
+            - planned
+            - in_progress
+            - completed
+            - cancelled
+        cursor:
+          type: string
+          minLength: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      required:
+        - line
+    WorkOrderParams:
+      type: object
+      properties:
+        workOrderId:
+          type: string
+          minLength: 1
+      required:
+        - workOrderId
+    WorkOrderStatusBody:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - planned
+            - in_progress
+            - completed
+            - cancelled
+        reason:
+          type: string
+          maxLength: 1000
+        credential:
+          type: string
+          minLength: 1
+        method:
+          type: string
+          enum:
+            - pin
+            - password
+        deviceId:
+          type: string
+          maxLength: 120
+      required:
+        - status
+    ProductionEventBody:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+            - good_count
+            - scrap_count
+            - hold
+            - release
+            - note
+        quantity:
+          type: integer
+          exclusiveMinimum: 0
+        note:
+          type: string
+          maxLength: 1000
+        machineId:
+          type: string
+          minLength: 1
+        occurredAt:
+          type:
+            - string
+            - "null"
+        metadata: {}
+      required:
+        - type
+    MesExceptionCreateBody:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        machineId:
+          type: string
+          minLength: 1
+        workOrderId:
+          type: string
+          minLength: 1
+        type:
+          type: string
+          minLength: 1
+          maxLength: 80
+        severity:
+          type: string
+          enum: &a5
+            - low
+            - medium
+            - high
+            - critical
+          default: medium
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 2000
+      required:
+        - line
+        - type
+        - title
+    MesExceptionListQuery:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        status:
+          type: string
+          enum:
+            - open
+            - acknowledged
+            - resolved
+        machineId:
+          type: string
+          minLength: 1
+        workOrderId:
+          type: string
+          minLength: 1
+        ownerUserId:
+          type: string
+          minLength: 1
+        includeSnoozed:
+          type: boolean
+          default: false
+        search:
+          type: string
+          maxLength: 160
+        sort:
+          type: string
+          enum: &a4
+            - createdAt
+            - updatedAt
+            - severity
+            - ackDueAt
+            - resolveDueAt
+          default: createdAt
+        cursor:
+          type: string
+          minLength: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      required:
+        - line
+    MesExceptionParams:
+      type: object
+      properties:
+        exceptionId:
+          type: string
+          minLength: 1
+      required:
+        - exceptionId
+    MesExceptionAcknowledgeBody:
+      type: object
+      properties:
+        acknowledgementNote:
+          type: string
+          maxLength: 500
+    MesExceptionResolveBody:
+      type: object
+      properties:
+        resolutionNote:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+        - resolutionNote
+    MesExceptionOwnerBody:
+      type: object
+      properties:
+        ownerUserId:
+          type:
+            - string
+            - "null"
+          minLength: 1
+      required:
+        - ownerUserId
+    MesExceptionSnoozeBody:
+      type: object
+      properties:
+        snoozedUntil:
+          type:
+            - string
+            - "null"
+        snoozeReason:
+          type: string
+          maxLength: 500
+        toNextShift:
+          type: boolean
+          default: false
+        clear:
+          type: boolean
+          default: false
+    MesExceptionBulkAcknowledgeBody:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        exceptionIds:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+          maxItems: 200
+        acknowledgementNote:
+          type: string
+          maxLength: 500
+      required:
+        - line
+        - exceptionIds
+    MesExceptionBulkResolveBody:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        exceptionIds:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+          maxItems: 200
+        resolutionNote:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+        - line
+        - exceptionIds
+        - resolutionNote
+    ExceptionEscalationPolicyQuery:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+      required:
+        - line
+    ExceptionEscalationPolicyUpsertBody:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        acknowledgeWithinMinutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+        resolveWithinMinutes:
+          type: integer
+          minimum: 1
+          maximum: 10080
+        escalationIntervalMinutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+        escalationRoles:
+          type: array
+          items:
+            type: string
+            minLength: 2
+            maxLength: 40
+            pattern: ^[a-z_]+$
+          minItems: 1
+          maxItems: 8
+        active:
+          type: boolean
+          default: true
+      required:
+        - line
+        - acknowledgeWithinMinutes
+        - resolveWithinMinutes
+        - escalationIntervalMinutes
+        - escalationRoles
+    ExceptionEscalationListQuery:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        exceptionId:
+          type: string
+          minLength: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 100
+      required:
+        - line
+    DispatchBoardQuery:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        includeCompleted:
+          type: boolean
+          default: false
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 100
+      required:
+        - line
+    PlannerTemplateQuery:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 100
+      required:
+        - line
+    PlannerTemplateParams:
+      type: object
+      properties:
+        templateId:
+          type: string
+          minLength: 1
+      required:
+        - templateId
+    PlannerTemplateCreateBody:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 1000
+        scheduleDefaults:
+          type: object
+          properties:
+            machineId:
+              type:
+                - string
+                - "null"
+              minLength: 1
+            scheduledStartAt:
+              type:
+                - string
+                - "null"
+              format: date-time
+            plannedDurationMinutes:
+              type:
+                - integer
+                - "null"
+              minimum: 5
+              maximum: 1440
+            dueAt:
+              type:
+                - string
+                - "null"
+              format: date-time
+            priority:
+              type:
+                - integer
+                - "null"
+              minimum: 1
+              maximum: 5
+            schedulerNote:
+              type:
+                - string
+                - "null"
+              maxLength: 500
+          additionalProperties: false
+      required:
+        - line
+        - name
+        - scheduleDefaults
+    PlannerTemplateUpdateBody:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type:
+            - string
+            - "null"
+          maxLength: 1000
+        scheduleDefaults:
+          type: object
+          properties:
+            machineId:
+              type:
+                - string
+                - "null"
+              minLength: 1
+            scheduledStartAt:
+              type:
+                - string
+                - "null"
+              format: date-time
+            plannedDurationMinutes:
+              type:
+                - integer
+                - "null"
+              minimum: 5
+              maximum: 1440
+            dueAt:
+              type:
+                - string
+                - "null"
+              format: date-time
+            priority:
+              type:
+                - integer
+                - "null"
+              minimum: 1
+              maximum: 5
+            schedulerNote:
+              type:
+                - string
+                - "null"
+              maxLength: 500
+          additionalProperties: false
+    HandoverTemplateQuery:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        shiftCode:
+          type: string
+          enum: &a1
+            - A
+            - B
+            - C
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      required:
+        - line
+    HandoverTemplateParams:
+      type: object
+      properties:
+        templateId:
+          type: string
+          minLength: 1
+      required:
+        - templateId
+    HandoverTemplateCreateBody:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        shiftCode:
+          type: string
+          enum: *a1
+        durationMinutes:
+          type: integer
+          minimum: 60
+          maximum: 720
+        summaryTemplate:
+          type: string
+          maxLength: 2000
+        entryTemplates:
+          type: array
+          items:
+            type: object
+            properties:
+              category:
+                type: string
+                minLength: 1
+                maxLength: 80
+              priority:
+                type: string
+                enum: &a2
+                  - low
+                  - medium
+                  - high
+                  - critical
+                default: medium
+              title:
+                type: string
+                minLength: 1
+                maxLength: 160
+              details:
+                type: string
+                maxLength: 2000
+            required:
+              - category
+              - title
+          maxItems: 50
+      required:
+        - line
+        - name
+        - shiftCode
+        - durationMinutes
+    HandoverTemplateUpdateBody:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        shiftCode:
+          type: string
+          enum: *a1
+        durationMinutes:
+          type: integer
+          minimum: 60
+          maximum: 720
+        summaryTemplate:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+        entryTemplates:
+          type: array
+          items:
+            type: object
+            properties:
+              category:
+                type: string
+                minLength: 1
+                maxLength: 80
+              priority:
+                type: string
+                enum: *a2
+                default: medium
+              title:
+                type: string
+                minLength: 1
+                maxLength: 160
+              details:
+                type: string
+                maxLength: 2000
+            required:
+              - category
+              - title
+          maxItems: 50
+    HandoverCreateBody:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        shiftCode:
+          type: string
+          enum: *a1
+        startedAt:
+          type:
+            - string
+            - "null"
+        endedAt:
+          type:
+            - string
+            - "null"
+        summary:
+          type: string
+          maxLength: 2000
+        templateId:
+          type: string
+          minLength: 1
+      required:
+        - line
+    HandoverCurrentQuery:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+      required:
+        - line
+    HandoverListQuery:
+      type: object
+      properties:
+        line:
+          type: string
+          minLength: 1
+        status:
+          type: string
+          enum:
+            - draft
+            - signed_off
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      required:
+        - line
+    HandoverParams:
+      type: object
+      properties:
+        handoverId:
+          type: string
+          minLength: 1
+      required:
+        - handoverId
+    HandoverEntryCreateBody:
+      type: object
+      properties:
+        category:
+          type: string
+          minLength: 1
+          maxLength: 80
+        priority:
+          type: string
+          enum: *a2
+          default: medium
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        details:
+          type: string
+          maxLength: 2000
+        exceptionId:
+          type: string
+          minLength: 1
+        carriedForward:
+          type: boolean
+          default: false
+        resolved:
+          type: boolean
+          default: false
+      required:
+        - category
+        - title
+    HandoverSignoffBody:
+      type: object
+      properties:
+        summary:
+          type: string
+          maxLength: 2000
+  parameters: {}
+paths:
+  /auth/login:
+    post:
+      summary: POST /auth/login
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+                secret:
+                  type: string
+                  minLength: 1
+              required:
+                - email
+                - secret
+      responses:
+        "200":
+          description: Login success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /auth/refresh:
+    post:
+      summary: POST /auth/refresh
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken:
+                  type: string
+                  minLength: 32
+              required:
+                - refreshToken
+      responses:
+        "200":
+          description: Token refresh success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /auth/logout:
+    post:
+      summary: POST /auth/logout
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken:
+                  type: string
+                  minLength: 32
+      responses:
+        "204":
+          description: Session revoked
+  /audit-events:
+    get:
+      summary: GET /audit-events
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: entityType
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: entityId
+          in: query
+        - schema:
+            type: string
+          required: false
+          name: action
+          in: query
+        - schema:
+            type: string
+            format: date-time
+          required: false
+          name: from
+          in: query
+        - schema:
+            type: string
+            format: date-time
+          required: false
+          name: to
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+          required: false
+          name: cursor
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 50
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Audit events
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: {}
+                required:
+                  - items
+  /work-instructions:
+    get:
+      summary: GET /work-instructions
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: line
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+          required: false
+          name: machineId
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Instruction list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: {}
+                required:
+                  - items
+  /work-instructions/{instructionId}:
+    get:
+      summary: GET /work-instructions/{instructionId}
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: instructionId
+          in: path
+      responses:
+        "200":
+          description: Instruction details
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /work-instructions/{instructionId}/signatures:
+    post:
+      summary: POST /work-instructions/{instructionId}/signatures
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: instructionId
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                method:
+                  type: string
+                  enum:
+                    - pin
+                    - password
+                credential:
+                  type: string
+                  minLength: 1
+                meaning:
+                  type: string
+                  minLength: 1
+                deviceId:
+                  type: string
+                  minLength: 1
+              required:
+                - method
+                - credential
+                - meaning
+                - deviceId
+      responses:
+        "201":
+          description: Signature captured
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /work-instructions/{instructionId}/publish:
+    post:
+      summary: POST /work-instructions/{instructionId}/publish
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: instructionId
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content: {}
+                assignRetraining:
+                  type: boolean
+                  default: true
+                dueInDays:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+                  default: 14
+                changeSummary:
+                  type: string
+                  maxLength: 2000
+              required:
+                - content
+      responses:
+        "201":
+          description: Instruction published
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /work-instructions/{instructionId}/versions:
+    get:
+      summary: GET /work-instructions/{instructionId}/versions
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: instructionId
+          in: path
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Instruction versions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: {}
+                required:
+                  - items
+  /work-instructions/{instructionId}/versions/{version}/diff:
+    get:
+      summary: GET /work-instructions/{instructionId}/versions/{version}/diff
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: instructionId
+          in: path
+        - schema:
+            type: integer
+            exclusiveMinimum: 0
+          required: true
+          name: version
+          in: path
+        - schema:
+            type: string
+          required: false
+          name: baseVersion
+          in: query
+      responses:
+        "200":
+          description: Instruction diff
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /skills:
+    get:
+      summary: GET /skills
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: line
+          in: query
+        - schema:
+            type:
+              - boolean
+              - "null"
+          required: false
+          name: active
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Skills
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: {}
+                required:
+                  - items
+    post:
+      summary: POST /skills
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                key:
+                  type: string
+                  minLength: 3
+                  maxLength: 64
+                  pattern: ^[a-z0-9_:-]+$
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                description:
+                  type: string
+                  maxLength: 1000
+                line:
+                  type: string
+                  minLength: 1
+                active:
+                  type: boolean
+              required:
+                - key
+                - name
+                - line
+      responses:
+        "201":
+          description: Skill created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /skills/assignments:
+    get:
+      summary: GET /skills/assignments
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: line
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+          required: false
+          name: userId
+          in: query
+        - schema:
+            type: string
+            enum:
+              - assigned
+              - in_progress
+              - completed
+          required: false
+          name: status
+          in: query
+        - schema:
+            type:
+              - string
+              - "null"
+          required: false
+          name: dueBefore
+          in: query
+        - schema:
+            type:
+              - string
+              - "null"
+          required: false
+          name: dueAfter
+          in: query
+        - schema:
+            type: string
+            enum: *a3
+            default: createdAt
+          required: false
+          name: sort
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+          required: false
+          name: cursor
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Skill assignments
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: {}
+                required:
+                  - items
+    post:
+      summary: POST /skills/assignments
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                skillId:
+                  type: string
+                  minLength: 1
+                assigneeUserId:
+                  type: string
+                  minLength: 1
+                line:
+                  type: string
+                  minLength: 1
+                dueAt:
+                  type:
+                    - string
+                    - "null"
+                note:
+                  type: string
+                  maxLength: 1000
+              required:
+                - skillId
+                - assigneeUserId
+                - line
+      responses:
+        "201":
+          description: Skill assignment created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /skills/assignments/{assignmentId}/status:
+    patch:
+      summary: PATCH /skills/assignments/{assignmentId}/status
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: assignmentId
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - assigned
+                    - in_progress
+                    - completed
+                note:
+                  type: string
+                  maxLength: 1000
+              required:
+                - status
+      responses:
+        "200":
+          description: Skill assignment updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /skills/matrix:
+    get:
+      summary: GET /skills/matrix
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: line
+          in: query
+        - schema:
+            type:
+              - boolean
+              - "null"
+            default: false
+          required: false
+          name: includeInactive
+          in: query
+      responses:
+        "200":
+          description: Skills matrix
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/kpis:
+    get:
+      summary: GET /mes/kpis
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: line
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+          required: false
+          name: machineId
+          in: query
+        - schema:
+            type: integer
+            minimum: 5
+            maximum: 720
+            default: 60
+          required: false
+          name: windowMinutes
+          in: query
+      responses:
+        "200":
+          description: MES KPIs
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/work-orders:
+    get:
+      summary: GET /mes/work-orders
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: line
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+          required: false
+          name: machineId
+          in: query
+        - schema:
+            type: string
+            enum:
+              - planned
+              - in_progress
+              - completed
+              - cancelled
+          required: false
+          name: status
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+          required: false
+          name: cursor
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Work orders
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: {}
+                required:
+                  - items
+    post:
+      summary: POST /mes/work-orders
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                line:
+                  type: string
+                  minLength: 1
+                machineId:
+                  type: string
+                  minLength: 1
+                orderCode:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                partNumber:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                description:
+                  type: string
+                  maxLength: 2000
+                targetQuantity:
+                  type: integer
+                  exclusiveMinimum: 0
+                priority:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                  default: 3
+                plannedDurationMinutes:
+                  type: integer
+                  minimum: 5
+                  maximum: 1440
+                scheduledStartAt:
+                  type:
+                    - string
+                    - "null"
+                dueAt:
+                  type:
+                    - string
+                    - "null"
+                schedulerNote:
+                  type: string
+                  maxLength: 500
+                operations:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      sequence:
+                        type: integer
+                        minimum: 1
+                        maximum: 9999
+                      code:
+                        type: string
+                        minLength: 1
+                        maxLength: 80
+                      name:
+                        type: string
+                        minLength: 1
+                        maxLength: 160
+                      assignedUserId:
+                        type: string
+                        minLength: 1
+                    required:
+                      - sequence
+                      - code
+                      - name
+                  minItems: 1
+                  maxItems: 50
+              required:
+                - line
+                - orderCode
+                - partNumber
+                - targetQuantity
+                - operations
+      responses:
+        "201":
+          description: Work order created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/work-orders/{workOrderId}:
+    get:
+      summary: GET /mes/work-orders/{workOrderId}
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: workOrderId
+          in: path
+      responses:
+        "200":
+          description: Work order details
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/work-orders/{workOrderId}/status:
+    patch:
+      summary: PATCH /mes/work-orders/{workOrderId}/status
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: workOrderId
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - planned
+                    - in_progress
+                    - completed
+                    - cancelled
+                reason:
+                  type: string
+                  maxLength: 1000
+                credential:
+                  type: string
+                  minLength: 1
+                method:
+                  type: string
+                  enum:
+                    - pin
+                    - password
+                deviceId:
+                  type: string
+                  maxLength: 120
+              required:
+                - status
+      responses:
+        "200":
+          description: Work order updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/work-orders/{workOrderId}/events:
+    post:
+      summary: POST /mes/work-orders/{workOrderId}/events
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: workOrderId
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                type:
+                  type: string
+                  enum:
+                    - good_count
+                    - scrap_count
+                    - hold
+                    - release
+                    - note
+                quantity:
+                  type: integer
+                  exclusiveMinimum: 0
+                note:
+                  type: string
+                  maxLength: 1000
+                machineId:
+                  type: string
+                  minLength: 1
+                occurredAt:
+                  type:
+                    - string
+                    - "null"
+                metadata: {}
+              required:
+                - type
+      responses:
+        "201":
+          description: Production event created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/exceptions:
+    get:
+      summary: GET /mes/exceptions
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: line
+          in: query
+        - schema:
+            type: string
+            enum:
+              - open
+              - acknowledged
+              - resolved
+          required: false
+          name: status
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+          required: false
+          name: machineId
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+          required: false
+          name: workOrderId
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+          required: false
+          name: ownerUserId
+          in: query
+        - schema:
+            type: boolean
+            default: false
+          required: false
+          name: includeSnoozed
+          in: query
+        - schema:
+            type: string
+            maxLength: 160
+          required: false
+          name: search
+          in: query
+        - schema:
+            type: string
+            enum: *a4
+            default: createdAt
+          required: false
+          name: sort
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+          required: false
+          name: cursor
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: MES exceptions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: {}
+                required:
+                  - items
+    post:
+      summary: POST /mes/exceptions
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                line:
+                  type: string
+                  minLength: 1
+                machineId:
+                  type: string
+                  minLength: 1
+                workOrderId:
+                  type: string
+                  minLength: 1
+                type:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                severity:
+                  type: string
+                  enum: *a5
+                  default: medium
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+                description:
+                  type: string
+                  maxLength: 2000
+              required:
+                - line
+                - type
+                - title
+      responses:
+        "201":
+          description: MES exception created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/exceptions/{exceptionId}/acknowledge:
+    patch:
+      summary: PATCH /mes/exceptions/{exceptionId}/acknowledge
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: exceptionId
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                acknowledgementNote:
+                  type: string
+                  maxLength: 500
+      responses:
+        "200":
+          description: MES exception acknowledged
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/exceptions/{exceptionId}/resolve:
+    patch:
+      summary: PATCH /mes/exceptions/{exceptionId}/resolve
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: exceptionId
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                resolutionNote:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+              required:
+                - resolutionNote
+      responses:
+        "200":
+          description: MES exception resolved
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/exceptions/{exceptionId}/owner:
+    patch:
+      summary: PATCH /mes/exceptions/{exceptionId}/owner
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: exceptionId
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ownerUserId:
+                  type:
+                    - string
+                    - "null"
+                  minLength: 1
+              required:
+                - ownerUserId
+      responses:
+        "200":
+          description: MES exception owner changed
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/exceptions/{exceptionId}/snooze:
+    patch:
+      summary: PATCH /mes/exceptions/{exceptionId}/snooze
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: exceptionId
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                snoozedUntil:
+                  type:
+                    - string
+                    - "null"
+                snoozeReason:
+                  type: string
+                  maxLength: 500
+                toNextShift:
+                  type: boolean
+                  default: false
+                clear:
+                  type: boolean
+                  default: false
+      responses:
+        "200":
+          description: MES exception snoozed
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/exceptions/bulk/acknowledge:
+    post:
+      summary: POST /mes/exceptions/bulk/acknowledge
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                line:
+                  type: string
+                  minLength: 1
+                exceptionIds:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                  minItems: 1
+                  maxItems: 200
+                acknowledgementNote:
+                  type: string
+                  maxLength: 500
+              required:
+                - line
+                - exceptionIds
+      responses:
+        "200":
+          description: Bulk acknowledge results
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/exceptions/bulk/resolve:
+    post:
+      summary: POST /mes/exceptions/bulk/resolve
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                line:
+                  type: string
+                  minLength: 1
+                exceptionIds:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                  minItems: 1
+                  maxItems: 200
+                resolutionNote:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+              required:
+                - line
+                - exceptionIds
+                - resolutionNote
+      responses:
+        "200":
+          description: Bulk resolve results
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/exception-escalation-policy:
+    get:
+      summary: GET /mes/exception-escalation-policy
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: line
+          in: query
+      responses:
+        "200":
+          description: Escalation policy
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+    put:
+      summary: PUT /mes/exception-escalation-policy
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                line:
+                  type: string
+                  minLength: 1
+                acknowledgeWithinMinutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 1440
+                resolveWithinMinutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 10080
+                escalationIntervalMinutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 1440
+                escalationRoles:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 2
+                    maxLength: 40
+                    pattern: ^[a-z_]+$
+                  minItems: 1
+                  maxItems: 8
+                active:
+                  type: boolean
+                  default: true
+              required:
+                - line
+                - acknowledgeWithinMinutes
+                - resolveWithinMinutes
+                - escalationIntervalMinutes
+                - escalationRoles
+      responses:
+        "200":
+          description: Escalation policy updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/exceptions/escalations:
+    get:
+      summary: GET /mes/exceptions/escalations
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: line
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+          required: false
+          name: exceptionId
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Escalation events
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: {}
+                required:
+                  - items
+  /mes/dispatch/board:
+    get:
+      summary: GET /mes/dispatch/board
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: line
+          in: query
+        - schema:
+            type: boolean
+            default: false
+          required: false
+          name: includeCompleted
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Dispatch board
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/planner/templates:
+    get:
+      summary: GET /mes/planner/templates
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: line
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Planner templates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: {}
+                required:
+                  - items
+    post:
+      summary: POST /mes/planner/templates
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                line:
+                  type: string
+                  minLength: 1
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                description:
+                  type: string
+                  maxLength: 1000
+                scheduleDefaults:
+                  type: object
+                  properties:
+                    machineId:
+                      type:
+                        - string
+                        - "null"
+                      minLength: 1
+                    scheduledStartAt:
+                      type:
+                        - string
+                        - "null"
+                      format: date-time
+                    plannedDurationMinutes:
+                      type:
+                        - integer
+                        - "null"
+                      minimum: 5
+                      maximum: 1440
+                    dueAt:
+                      type:
+                        - string
+                        - "null"
+                      format: date-time
+                    priority:
+                      type:
+                        - integer
+                        - "null"
+                      minimum: 1
+                      maximum: 5
+                    schedulerNote:
+                      type:
+                        - string
+                        - "null"
+                      maxLength: 500
+                  additionalProperties: false
+              required:
+                - line
+                - name
+                - scheduleDefaults
+      responses:
+        "201":
+          description: Planner template created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/planner/templates/{templateId}:
+    patch:
+      summary: PATCH /mes/planner/templates/{templateId}
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: templateId
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                description:
+                  type:
+                    - string
+                    - "null"
+                  maxLength: 1000
+                scheduleDefaults:
+                  type: object
+                  properties:
+                    machineId:
+                      type:
+                        - string
+                        - "null"
+                      minLength: 1
+                    scheduledStartAt:
+                      type:
+                        - string
+                        - "null"
+                      format: date-time
+                    plannedDurationMinutes:
+                      type:
+                        - integer
+                        - "null"
+                      minimum: 5
+                      maximum: 1440
+                    dueAt:
+                      type:
+                        - string
+                        - "null"
+                      format: date-time
+                    priority:
+                      type:
+                        - integer
+                        - "null"
+                      minimum: 1
+                      maximum: 5
+                    schedulerNote:
+                      type:
+                        - string
+                        - "null"
+                      maxLength: 500
+                  additionalProperties: false
+      responses:
+        "200":
+          description: Planner template updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+    delete:
+      summary: DELETE /mes/planner/templates/{templateId}
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: templateId
+          in: path
+      responses:
+        "204":
+          description: Planner template deleted
+  /mes/handovers/templates:
+    get:
+      summary: GET /mes/handovers/templates
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: line
+          in: query
+        - schema:
+            type: string
+            enum: *a1
+          required: false
+          name: shiftCode
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Handover templates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: {}
+                required:
+                  - items
+    post:
+      summary: POST /mes/handovers/templates
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                line:
+                  type: string
+                  minLength: 1
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                shiftCode:
+                  type: string
+                  enum: *a1
+                durationMinutes:
+                  type: integer
+                  minimum: 60
+                  maximum: 720
+                summaryTemplate:
+                  type: string
+                  maxLength: 2000
+                entryTemplates:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      category:
+                        type: string
+                        minLength: 1
+                        maxLength: 80
+                      priority:
+                        type: string
+                        enum: *a2
+                        default: medium
+                      title:
+                        type: string
+                        minLength: 1
+                        maxLength: 160
+                      details:
+                        type: string
+                        maxLength: 2000
+                    required:
+                      - category
+                      - title
+                  maxItems: 50
+              required:
+                - line
+                - name
+                - shiftCode
+                - durationMinutes
+      responses:
+        "201":
+          description: Handover template created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/handovers/templates/{templateId}:
+    patch:
+      summary: PATCH /mes/handovers/templates/{templateId}
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: templateId
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                shiftCode:
+                  type: string
+                  enum: *a1
+                durationMinutes:
+                  type: integer
+                  minimum: 60
+                  maximum: 720
+                summaryTemplate:
+                  type:
+                    - string
+                    - "null"
+                  maxLength: 2000
+                entryTemplates:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      category:
+                        type: string
+                        minLength: 1
+                        maxLength: 80
+                      priority:
+                        type: string
+                        enum: *a2
+                        default: medium
+                      title:
+                        type: string
+                        minLength: 1
+                        maxLength: 160
+                      details:
+                        type: string
+                        maxLength: 2000
+                    required:
+                      - category
+                      - title
+                  maxItems: 50
+      responses:
+        "200":
+          description: Handover template updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+    delete:
+      summary: DELETE /mes/handovers/templates/{templateId}
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: templateId
+          in: path
+      responses:
+        "204":
+          description: Handover template deleted
+  /mes/handovers:
+    post:
+      summary: POST /mes/handovers
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                line:
+                  type: string
+                  minLength: 1
+                shiftCode:
+                  type: string
+                  enum: *a1
+                startedAt:
+                  type:
+                    - string
+                    - "null"
+                endedAt:
+                  type:
+                    - string
+                    - "null"
+                summary:
+                  type: string
+                  maxLength: 2000
+                templateId:
+                  type: string
+                  minLength: 1
+              required:
+                - line
+      responses:
+        "201":
+          description: Handover created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+    get:
+      summary: GET /mes/handovers
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: line
+          in: query
+        - schema:
+            type: string
+            enum:
+              - draft
+              - signed_off
+          required: false
+          name: status
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Handover list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: {}
+                required:
+                  - items
+  /mes/handovers/current:
+    get:
+      summary: GET /mes/handovers/current
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: line
+          in: query
+      responses:
+        "200":
+          description: Current handover
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/handovers/{handoverId}:
+    get:
+      summary: GET /mes/handovers/{handoverId}
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: handoverId
+          in: path
+      responses:
+        "200":
+          description: Handover details
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/handovers/{handoverId}/entries:
+    post:
+      summary: POST /mes/handovers/{handoverId}/entries
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: handoverId
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                category:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                priority:
+                  type: string
+                  enum: *a2
+                  default: medium
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+                details:
+                  type: string
+                  maxLength: 2000
+                exceptionId:
+                  type: string
+                  minLength: 1
+                carriedForward:
+                  type: boolean
+                  default: false
+                resolved:
+                  type: boolean
+                  default: false
+              required:
+                - category
+                - title
+      responses:
+        "201":
+          description: Handover entry created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mes/handovers/{handoverId}/signoff:
+    post:
+      summary: POST /mes/handovers/{handoverId}/signoff
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: handoverId
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                summary:
+                  type: string
+                  maxLength: 2000
+      responses:
+        "200":
+          description: Handover signed off
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+webhooks: {}
