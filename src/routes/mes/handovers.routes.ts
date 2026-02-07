@@ -17,11 +17,13 @@ import {
   handoverTemplateParamsSchema,
   handoverTemplateQuerySchema,
   handoverTemplateUpdateBodySchema,
+  parseHandoverTemplateEntries
+} from "./schemas.js";
+import {
   mapShiftHandover,
   mapShiftHandoverEntry,
-  mapShiftHandoverTemplate,
-  parseHandoverTemplateEntries
-} from "../mes.js";
+  mapShiftHandoverTemplate
+} from "./mappers.js";
 
 export const handoversRoutes = Router();
 const mesRouter = handoversRoutes;
@@ -915,4 +917,3 @@ mesRouter.post("/mes/handovers/:handoverId/signoff", requirePermission("mes:mana
     next(error);
   }
 });
-

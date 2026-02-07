@@ -85,11 +85,11 @@ Use this tracker to sequence pilot-readiness and enterprise MES backlog work aft
 |---|---|---|---|---|
 | [x] | MT-201 | Skills matrix core API + RBAC | hard-fork complete | `src/routes/skills.ts`, `tests/post-r1-skills.test.ts` |
 | [x] | MT-202 | Instruction publish + retraining assignments | MT-201 | `src/routes/work-instructions.ts`, `tests/post-r1-retraining.test.ts` |
-| [x] | MT-203 | MES KPI/control deck contract | hard-fork complete | `src/routes/mes.ts`, `tests/post-r1-mes-kpi.test.ts` |
+| [x] | MT-203 | MES KPI/control deck contract | hard-fork complete | `src/routes/mes/kpi.routes.ts`, `tests/post-r1-mes-kpi.test.ts` |
 | [x] | MT-204 | MES execution domain (work orders, quality, traceability, dispatch) | MT-203 | `docs/spec/r25_mes_execution_api_contracts.md`, `tests/post-r25-mes-full.test.ts` |
 | [x] | MT-205 | MES planner enterprise hardening (exceptions, changeover, maintenance) | MT-204 | `docs/backlog/r27_mes_enterprise_nice_to_haves.md`, planner e2e coverage |
-| [x] | MT-206 | Exception escalation SLA engine (rule-driven) | MT-205 | `src/routes/mes.ts`, `src/services/mes-exception-escalation-service.ts`, `src/workers/mes-exception-escalation-worker.ts` |
-| [x] | MT-207 | Shift handover logbook workflow (MES) | MT-205 | `src/routes/mes.ts`, `tests/e2e/r28-handover-logbook.spec.ts` |
+| [x] | MT-206 | Exception escalation SLA engine (rule-driven) | MT-205 | `src/routes/mes/exceptions.routes.ts`, `src/services/mes-exception-escalation-service.ts`, `src/workers/mes-exception-escalation-worker.ts` |
+| [x] | MT-207 | Shift handover logbook workflow (MES) | MT-205 | `src/routes/mes/handovers.routes.ts`, `tests/e2e/r28-handover-logbook.spec.ts` |
 | [x] | MT-208 | Pilot ops hardening + UAT/go-no-go bundle | MT-206, MT-207 | readiness/metrics endpoints, worker heartbeat model, ops runbooks, UAT/go-no-go templates/evidence |
 | [x] | MT-209 | R2.9 user nice-to-have suite (A-E) | MT-208 | training versions/diff/publish summary, exception QoL bulk actions, planner+handover templates, `/mes/my-work`, persisted preferences |
 

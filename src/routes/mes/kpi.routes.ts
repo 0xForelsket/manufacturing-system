@@ -2,7 +2,7 @@ import { Router } from "express";
 import { assertLineScope } from "../../auth/permissions.js";
 import { requirePermission } from "../../middleware/rbac.js";
 import { fetchMesKpiSnapshot } from "../../services/mes-kpi-adapter.js";
-import { assertMachineMatchesLine, mesKpiQuerySchema } from "../mes.js";
+import { assertMachineMatchesLine, mesKpiQuerySchema } from "./schemas.js";
 
 export const kpiRoutes = Router();
 

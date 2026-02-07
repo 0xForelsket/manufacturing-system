@@ -25,9 +25,6 @@ import {
   exceptionEscalationPolicyQuerySchema,
   exceptionEscalationPolicyUpsertBodySchema,
   isUserEligibleForLine,
-  mapExceptionEscalationEvent,
-  mapExceptionEscalationPolicy,
-  mapMesException,
   mesExceptionAcknowledgeBodySchema,
   mesExceptionBulkAcknowledgeBodySchema,
   mesExceptionBulkResolveBodySchema,
@@ -40,7 +37,12 @@ import {
   mesExceptionSnoozeBodySchema,
   resolveSnoozeUntilFromNextShift,
   validMesExceptionTransitions
-} from "../mes.js";
+} from "./schemas.js";
+import {
+  mapExceptionEscalationEvent,
+  mapExceptionEscalationPolicy,
+  mapMesException
+} from "./mappers.js";
 
 export const exceptionsRoutes = Router();
 const mesRouter = exceptionsRoutes;
@@ -1051,4 +1053,3 @@ mesRouter.get("/mes/exceptions/escalations", requirePermission("mes:read"), asyn
     next(error);
   }
 });
-

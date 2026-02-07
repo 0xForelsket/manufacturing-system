@@ -1,70 +1,36 @@
-import { IntegrationSyncStatus, Prisma } from "@prisma/client";
 import { Router } from "express";
 import { assertLineScope, requireAuthContext } from "../../auth/permissions.js";
-import { AppError } from "../../lib/errors.js";
-import { prisma } from "../../lib/prisma.js";
 import { requirePermission } from "../../middleware/rbac.js";
-import { createAuditEvent } from "../../services/audit-service.js";
+import {
+  getIntegrationReconciliation,
+  listIntegrationSyncJobs,
+  queueIntegrationSync,
+  retryIntegrationSync
+} from "../../services/mes/integration-service.js";
 import {
   integrationCreateBodySchema,
   integrationJobParamsSchema,
   integrationListQuerySchema,
   integrationReconciliationQuerySchema
-} from "../mes.js";
+} from "./schemas.js";
 
 export const integrationRoutes = Router();
-const mesRouter = integrationRoutes;
 
-mesRouter.post("/mes/integration-sync", requirePermission("mes:manage"), async (req, res, next) => {
+integrationRoutes.post("/mes/integration-sync", requirePermission("mes:manage"), async (req, res, next) => {
   try {
     const auth = requireAuthContext(req);
     const body = integrationCreateBodySchema.parse(req.body);
     assertLineScope(req, body.line);
 
-    if (body.workOrderId) {
-      const workOrder = await prisma.workOrder.findUnique({
-        where: { id: body.workOrderId },
-        select: {
-          line: true
-        }
-      });
-      if (!workOrder) {
-        throw new AppError(404, "WORK_ORDER_NOT_FOUND", `Work order ${body.workOrderId} not found`);
-      }
-      if (workOrder.line !== body.line) {
-        throw new AppError(409, "WORK_ORDER_LINE_MISMATCH", `Work order ${body.workOrderId} is assigned to ${workOrder.line}, not ${body.line}`);
-      }
-    }
-
-    const created = await prisma.$transaction(async (tx) => {
-      const job = await tx.integrationSyncJob.create({
-        data: {
-          line: body.line,
-          system: body.system.trim(),
-          direction: body.direction.trim(),
-          entityType: body.entityType.trim(),
-          entityId: body.entityId.trim(),
-          workOrderId: body.workOrderId,
-          payload: body.payload as Prisma.InputJsonValue | undefined,
-          status: IntegrationSyncStatus.queued,
-          triggeredByUserId: auth.user.id
-        }
-      });
-
-      await createAuditEvent(tx, {
-        actorUserId: auth.user.id,
-        action: "mes.integration_sync_queued",
-        entityType: "integration_sync_job",
-        entityId: job.id,
-        metadata: {
-          line: job.line,
-          system: job.system,
-          entityType: job.entityType,
-          entityId: job.entityId
-        }
-      });
-
-      return job;
+    const created = await queueIntegrationSync({
+      actorUserId: auth.user.id,
+      line: body.line,
+      system: body.system,
+      direction: body.direction,
+      entityType: body.entityType,
+      entityId: body.entityId,
+      workOrderId: body.workOrderId,
+      payload: body.payload
     });
 
     res.status(201).json({
@@ -88,19 +54,16 @@ mesRouter.post("/mes/integration-sync", requirePermission("mes:manage"), async (
   }
 });
 
-mesRouter.get("/mes/integration-sync", requirePermission("mes:read"), async (req, res, next) => {
+integrationRoutes.get("/mes/integration-sync", requirePermission("mes:read"), async (req, res, next) => {
   try {
     const query = integrationListQuerySchema.parse(req.query);
     assertLineScope(req, query.line);
 
-    const items = await prisma.integrationSyncJob.findMany({
-      where: {
-        line: query.line,
-        system: query.system,
-        status: query.status
-      },
-      orderBy: { createdAt: "desc" },
-      take: query.limit
+    const items = await listIntegrationSyncJobs({
+      line: query.line,
+      system: query.system,
+      status: query.status,
+      limit: query.limit
     });
 
     res.status(200).json({
@@ -126,58 +89,23 @@ mesRouter.get("/mes/integration-sync", requirePermission("mes:read"), async (req
   }
 });
 
-mesRouter.get("/mes/integration-sync/reconciliation", requirePermission("mes:read"), async (req, res, next) => {
+integrationRoutes.get("/mes/integration-sync/reconciliation", requirePermission("mes:read"), async (req, res, next) => {
   try {
     const query = integrationReconciliationQuerySchema.parse(req.query);
     assertLineScope(req, query.line);
 
-    const windowStart = new Date(Date.now() - query.windowMinutes * 60_000);
-
-    const [counts, failedJobs] = await Promise.all([
-      prisma.integrationSyncJob.groupBy({
-        by: ["status"],
-        where: {
-          line: query.line,
-          system: query.system,
-          createdAt: {
-            gte: windowStart
-          }
-        },
-        _count: {
-          _all: true
-        }
-      }),
-      prisma.integrationSyncJob.findMany({
-        where: {
-          line: query.line,
-          system: query.system,
-          status: IntegrationSyncStatus.failed,
-          createdAt: {
-            gte: windowStart
-          }
-        },
-        orderBy: { updatedAt: "desc" },
-        take: 25
-      })
-    ]);
-
-    const summary = {
-      queued: 0,
-      processing: 0,
-      completed: 0,
-      failed: 0
-    };
-
-    for (const row of counts) {
-      summary[row.status] = row._count._all;
-    }
+    const reconciliation = await getIntegrationReconciliation({
+      line: query.line,
+      system: query.system,
+      windowMinutes: query.windowMinutes
+    });
 
     res.status(200).json({
-      line: query.line,
-      system: query.system ?? null,
-      windowMinutes: query.windowMinutes,
-      summary,
-      failedJobs: failedJobs.map((job) => ({
+      line: reconciliation.line,
+      system: reconciliation.system,
+      windowMinutes: reconciliation.windowMinutes,
+      summary: reconciliation.summary,
+      failedJobs: reconciliation.failedJobs.map((job) => ({
         jobId: job.id,
         system: job.system,
         direction: job.direction,
@@ -195,48 +123,15 @@ mesRouter.get("/mes/integration-sync/reconciliation", requirePermission("mes:rea
   }
 });
 
-mesRouter.patch("/mes/integration-sync/:jobId/retry", requirePermission("mes:manage"), async (req, res, next) => {
+integrationRoutes.patch("/mes/integration-sync/:jobId/retry", requirePermission("mes:manage"), async (req, res, next) => {
   try {
     const auth = requireAuthContext(req);
     const { jobId } = integrationJobParamsSchema.parse(req.params);
 
-    const existing = await prisma.integrationSyncJob.findUnique({
-      where: { id: jobId }
-    });
-
-    if (!existing) {
-      throw new AppError(404, "INTEGRATION_SYNC_JOB_NOT_FOUND", `Integration sync job ${jobId} not found`);
-    }
-
-    assertLineScope(req, existing.line);
-
-    const updated = await prisma.$transaction(async (tx) => {
-      const next = await tx.integrationSyncJob.update({
-        where: { id: existing.id },
-        data: {
-          status: IntegrationSyncStatus.queued,
-          attemptCount: {
-            increment: 1
-          },
-          nextRetryAt: null,
-          lastError: null,
-          triggeredByUserId: auth.user.id
-        }
-      });
-
-      await createAuditEvent(tx, {
-        actorUserId: auth.user.id,
-        action: "mes.integration_sync_retried",
-        entityType: "integration_sync_job",
-        entityId: next.id,
-        metadata: {
-          line: next.line,
-          system: next.system,
-          attemptCount: next.attemptCount
-        }
-      });
-
-      return next;
+    const updated = await retryIntegrationSync({
+      actorUserId: auth.user.id,
+      jobId,
+      assertLineAccess: (line) => assertLineScope(req, line)
     });
 
     res.status(200).json({

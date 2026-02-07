@@ -23,7 +23,6 @@ import {
   canTransitionStatus,
   deriveScheduledEndAt,
   isUserEligibleForLine,
-  mapWorkOrder,
   operationParamsSchema,
   operationStatusBodySchema,
   productionEventBodySchema,
@@ -34,7 +33,8 @@ import {
   workOrderListQuerySchema,
   workOrderParamsSchema,
   workOrderStatusBodySchema
-} from "../mes.js";
+} from "./schemas.js";
+import { mapWorkOrder } from "./mappers.js";
 
 export const workOrdersRoutes = Router();
 

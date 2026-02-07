@@ -1,17 +1,18 @@
-import {
-  NonconformanceStatus,
-  ProductionEventType,
-  WorkOrderStatus
-} from "@prisma/client";
 import { Router } from "express";
 import { assertLineScope, requireAuthContext } from "../../auth/permissions.js";
-import { AppError } from "../../lib/errors.js";
-import { prisma } from "../../lib/prisma.js";
 import { requirePermission } from "../../middleware/rbac.js";
-import { createAuditEvent } from "../../services/audit-service.js";
+import {
+  closeDowntimeEvent,
+  createDowntimeEvent,
+  createNonconformance,
+  createQualityCheck,
+  getOeeSummary,
+  listNonconformances,
+  listQualityChecks,
+  updateNonconformanceStatus
+} from "../../services/mes/quality-service.js";
 import {
   assertMachineMatchesLine,
-  canTransitionStatus,
   downtimeCloseBodySchema,
   downtimeCloseParamsSchema,
   downtimeCreateBodySchema,
@@ -21,14 +22,12 @@ import {
   nonconformanceStatusBodySchema,
   oeeQuerySchema,
   qualityCheckCreateBodySchema,
-  qualityCheckListQuerySchema,
-  validNonconformanceTransitions
-} from "../mes.js";
+  qualityCheckListQuerySchema
+} from "./schemas.js";
 
 export const qualityRoutes = Router();
-const mesRouter = qualityRoutes;
 
-mesRouter.post("/mes/downtime-events", requirePermission("mes:execute"), async (req, res, next) => {
+qualityRoutes.post("/mes/downtime-events", requirePermission("mes:execute"), async (req, res, next) => {
   try {
     const auth = requireAuthContext(req);
     const body = downtimeCreateBodySchema.parse(req.body);
@@ -38,58 +37,15 @@ mesRouter.post("/mes/downtime-events", requirePermission("mes:execute"), async (
       await assertMachineMatchesLine(body.machineId, body.line);
     }
 
-    if (body.workOrderId) {
-      const workOrder = await prisma.workOrder.findUnique({
-        where: { id: body.workOrderId },
-        select: {
-          id: true,
-          line: true
-        }
-      });
-
-      if (!workOrder) {
-        throw new AppError(404, "WORK_ORDER_NOT_FOUND", `Work order ${body.workOrderId} not found`);
-      }
-
-      if (workOrder.line !== body.line) {
-        throw new AppError(409, "WORK_ORDER_LINE_MISMATCH", `Work order ${body.workOrderId} is assigned to ${workOrder.line}, not ${body.line}`);
-      }
-    }
-
-    const startedAt = body.startedAt ?? new Date();
-    const endedAt = body.endedAt;
-    if (endedAt && endedAt < startedAt) {
-      throw new AppError(422, "INVALID_DOWNTIME_WINDOW", "endedAt must be greater than or equal to startedAt");
-    }
-
-    const created = await prisma.$transaction(async (tx) => {
-      const downtime = await tx.downtimeEvent.create({
-        data: {
-          line: body.line,
-          machineId: body.machineId,
-          workOrderId: body.workOrderId,
-          reasonCode: body.reasonCode.trim(),
-          comment: body.comment?.trim(),
-          startedAt,
-          endedAt,
-          createdByUserId: auth.user.id
-        }
-      });
-
-      await createAuditEvent(tx, {
-        actorUserId: auth.user.id,
-        action: "mes.downtime_created",
-        entityType: "downtime_event",
-        entityId: downtime.id,
-        metadata: {
-          line: downtime.line,
-          machineId: downtime.machineId,
-          workOrderId: downtime.workOrderId,
-          reasonCode: downtime.reasonCode
-        }
-      });
-
-      return downtime;
+    const created = await createDowntimeEvent({
+      actorUserId: auth.user.id,
+      line: body.line,
+      machineId: body.machineId,
+      workOrderId: body.workOrderId,
+      reasonCode: body.reasonCode,
+      comment: body.comment,
+      startedAt: body.startedAt,
+      endedAt: body.endedAt
     });
 
     res.status(201).json({
@@ -110,48 +66,18 @@ mesRouter.post("/mes/downtime-events", requirePermission("mes:execute"), async (
   }
 });
 
-mesRouter.patch("/mes/downtime-events/:eventId/close", requirePermission("mes:execute"), async (req, res, next) => {
+qualityRoutes.patch("/mes/downtime-events/:eventId/close", requirePermission("mes:execute"), async (req, res, next) => {
   try {
     const auth = requireAuthContext(req);
     const { eventId } = downtimeCloseParamsSchema.parse(req.params);
     const body = downtimeCloseBodySchema.parse(req.body);
 
-    const event = await prisma.downtimeEvent.findUnique({
-      where: { id: eventId }
-    });
-
-    if (!event) {
-      throw new AppError(404, "DOWNTIME_EVENT_NOT_FOUND", `Downtime event ${eventId} not found`);
-    }
-
-    assertLineScope(req, event.line);
-
-    const endedAt = body.endedAt ?? new Date();
-    if (endedAt < event.startedAt) {
-      throw new AppError(422, "INVALID_DOWNTIME_WINDOW", "endedAt must be greater than or equal to startedAt");
-    }
-
-    const updated = await prisma.$transaction(async (tx) => {
-      const next = await tx.downtimeEvent.update({
-        where: { id: event.id },
-        data: {
-          endedAt,
-          comment: body.comment === undefined ? event.comment : body.comment.trim()
-        }
-      });
-
-      await createAuditEvent(tx, {
-        actorUserId: auth.user.id,
-        action: "mes.downtime_closed",
-        entityType: "downtime_event",
-        entityId: next.id,
-        metadata: {
-          line: next.line,
-          endedAt: next.endedAt
-        }
-      });
-
-      return next;
+    const { updated } = await closeDowntimeEvent({
+      actorUserId: auth.user.id,
+      eventId,
+      endedAt: body.endedAt,
+      comment: body.comment,
+      assertLineAccess: (line) => assertLineScope(req, line)
     });
 
     res.status(200).json({
@@ -172,7 +98,7 @@ mesRouter.patch("/mes/downtime-events/:eventId/close", requirePermission("mes:ex
   }
 });
 
-mesRouter.get("/mes/oee/summary", requirePermission("mes:read"), async (req, res, next) => {
+qualityRoutes.get("/mes/oee/summary", requirePermission("mes:read"), async (req, res, next) => {
   try {
     const query = oeeQuerySchema.parse(req.query);
     assertLineScope(req, query.line);
@@ -181,124 +107,19 @@ mesRouter.get("/mes/oee/summary", requirePermission("mes:read"), async (req, res
       await assertMachineMatchesLine(query.machineId, query.line);
     }
 
-    const now = new Date();
-    const windowStart = new Date(now.getTime() - query.windowMinutes * 60_000);
-
-    const [productionTotals, downtimeEvents, targetAggregate] = await Promise.all([
-      prisma.productionEvent.groupBy({
-        by: ["type"],
-        where: {
-          line: query.line,
-          machineId: query.machineId,
-          occurredAt: {
-            gte: windowStart
-          },
-          type: {
-            in: [ProductionEventType.good_count, ProductionEventType.scrap_count]
-          }
-        },
-        _sum: {
-          quantity: true
-        }
-      }),
-      prisma.downtimeEvent.findMany({
-        where: {
-          line: query.line,
-          machineId: query.machineId,
-          startedAt: {
-            lt: now
-          },
-          OR: [
-            { endedAt: null },
-            {
-              endedAt: {
-                gt: windowStart
-              }
-            }
-          ]
-        },
-        select: {
-          startedAt: true,
-          endedAt: true,
-          reasonCode: true
-        }
-      }),
-      prisma.workOrder.aggregate({
-        _sum: {
-          targetQuantity: true
-        },
-        where: {
-          line: query.line,
-          machineId: query.machineId,
-          OR: [
-            { status: WorkOrderStatus.in_progress },
-            { startedAt: { gte: windowStart } },
-            { completedAt: { gte: windowStart } }
-          ]
-        }
-      })
-    ]);
-
-    let goodCount = 0;
-    let scrapCount = 0;
-    for (const item of productionTotals) {
-      if (item.type === ProductionEventType.good_count) {
-        goodCount += item._sum.quantity ?? 0;
-      } else if (item.type === ProductionEventType.scrap_count) {
-        scrapCount += item._sum.quantity ?? 0;
-      }
-    }
-
-    let downtimeMinutes = 0;
-    for (const event of downtimeEvents) {
-      const startMs = Math.max(event.startedAt.getTime(), windowStart.getTime());
-      const endMs = Math.min((event.endedAt ?? now).getTime(), now.getTime());
-      if (endMs > startMs) {
-        downtimeMinutes += (endMs - startMs) / 60_000;
-      }
-    }
-
-    const totalCount = goodCount + scrapCount;
-    const totalTarget = targetAggregate._sum.targetQuantity ?? 0;
-
-    const availability = Math.max(0, Math.min(1, (query.windowMinutes - downtimeMinutes) / query.windowMinutes));
-    const performance = totalTarget > 0 ? Math.max(0, Math.min(1, totalCount / totalTarget)) : (totalCount > 0 ? 1 : 0);
-    const quality = totalCount > 0 ? goodCount / totalCount : 1;
-    const oee = availability * performance * quality;
-
-    res.status(200).json({
+    const summary = await getOeeSummary({
       line: query.line,
-      machineId: query.machineId ?? null,
-      windowMinutes: query.windowMinutes,
-      capturedAt: now,
-      counts: {
-        good: goodCount,
-        scrap: scrapCount,
-        total: totalCount,
-        target: totalTarget
-      },
-      downtime: {
-        minutes: Number(downtimeMinutes.toFixed(2)),
-        events: downtimeEvents.length
-      },
-      factors: {
-        availability: Number(availability.toFixed(4)),
-        performance: Number(performance.toFixed(4)),
-        quality: Number(quality.toFixed(4))
-      },
-      percentages: {
-        availability: Number((availability * 100).toFixed(2)),
-        performance: Number((performance * 100).toFixed(2)),
-        quality: Number((quality * 100).toFixed(2)),
-        oee: Number((oee * 100).toFixed(2))
-      }
+      machineId: query.machineId,
+      windowMinutes: query.windowMinutes
     });
+
+    res.status(200).json(summary);
   } catch (error) {
     next(error);
   }
 });
 
-mesRouter.post("/mes/quality-checks", requirePermission("mes:execute"), async (req, res, next) => {
+qualityRoutes.post("/mes/quality-checks", requirePermission("mes:execute"), async (req, res, next) => {
   try {
     const auth = requireAuthContext(req);
     const body = qualityCheckCreateBodySchema.parse(req.body);
@@ -308,61 +129,16 @@ mesRouter.post("/mes/quality-checks", requirePermission("mes:execute"), async (r
       await assertMachineMatchesLine(body.machineId, body.line);
     }
 
-    if (body.workOrderId) {
-      const workOrder = await prisma.workOrder.findUnique({
-        where: { id: body.workOrderId },
-        select: {
-          id: true,
-          line: true
-        }
-      });
-
-      if (!workOrder) {
-        throw new AppError(404, "WORK_ORDER_NOT_FOUND", `Work order ${body.workOrderId} not found`);
-      }
-
-      if (workOrder.line !== body.line) {
-        throw new AppError(409, "WORK_ORDER_LINE_MISMATCH", `Work order ${body.workOrderId} is assigned to ${workOrder.line}, not ${body.line}`);
-      }
-    }
-
-    const created = await prisma.$transaction(async (tx) => {
-      const qualityCheck = await tx.qualityCheck.create({
-        data: {
-          line: body.line,
-          machineId: body.machineId,
-          workOrderId: body.workOrderId,
-          checkpoint: body.checkpoint.trim(),
-          result: body.result,
-          measuredValue: body.measuredValue,
-          measuredUnit: body.measuredUnit?.trim(),
-          note: body.note?.trim(),
-          createdByUserId: auth.user.id
-        },
-        include: {
-          createdBy: {
-            select: {
-              id: true,
-              displayName: true,
-              email: true
-            }
-          }
-        }
-      });
-
-      await createAuditEvent(tx, {
-        actorUserId: auth.user.id,
-        action: "mes.quality_check_logged",
-        entityType: "quality_check",
-        entityId: qualityCheck.id,
-        metadata: {
-          line: qualityCheck.line,
-          machineId: qualityCheck.machineId,
-          result: qualityCheck.result
-        }
-      });
-
-      return qualityCheck;
+    const created = await createQualityCheck({
+      actorUserId: auth.user.id,
+      line: body.line,
+      machineId: body.machineId,
+      workOrderId: body.workOrderId,
+      checkpoint: body.checkpoint,
+      result: body.result,
+      measuredValue: body.measuredValue,
+      measuredUnit: body.measuredUnit,
+      note: body.note
     });
 
     res.status(201).json({
@@ -384,7 +160,7 @@ mesRouter.post("/mes/quality-checks", requirePermission("mes:execute"), async (r
   }
 });
 
-mesRouter.get("/mes/quality-checks", requirePermission("mes:read"), async (req, res, next) => {
+qualityRoutes.get("/mes/quality-checks", requirePermission("mes:read"), async (req, res, next) => {
   try {
     const query = qualityCheckListQuerySchema.parse(req.query);
     assertLineScope(req, query.line);
@@ -393,24 +169,12 @@ mesRouter.get("/mes/quality-checks", requirePermission("mes:read"), async (req, 
       await assertMachineMatchesLine(query.machineId, query.line);
     }
 
-    const items = await prisma.qualityCheck.findMany({
-      where: {
-        line: query.line,
-        machineId: query.machineId,
-        workOrderId: query.workOrderId,
-        result: query.result
-      },
-      orderBy: { checkedAt: "desc" },
-      take: query.limit,
-      include: {
-        createdBy: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true
-          }
-        }
-      }
+    const items = await listQualityChecks({
+      line: query.line,
+      machineId: query.machineId,
+      workOrderId: query.workOrderId,
+      result: query.result,
+      limit: query.limit
     });
 
     res.status(200).json({
@@ -434,7 +198,7 @@ mesRouter.get("/mes/quality-checks", requirePermission("mes:read"), async (req, 
   }
 });
 
-mesRouter.post("/mes/nonconformances", requirePermission("mes:execute"), async (req, res, next) => {
+qualityRoutes.post("/mes/nonconformances", requirePermission("mes:execute"), async (req, res, next) => {
   try {
     const auth = requireAuthContext(req);
     const body = nonconformanceCreateBodySchema.parse(req.body);
@@ -444,81 +208,15 @@ mesRouter.post("/mes/nonconformances", requirePermission("mes:execute"), async (
       await assertMachineMatchesLine(body.machineId, body.line);
     }
 
-    if (body.workOrderId) {
-      const workOrder = await prisma.workOrder.findUnique({
-        where: { id: body.workOrderId },
-        select: {
-          line: true
-        }
-      });
-      if (!workOrder) {
-        throw new AppError(404, "WORK_ORDER_NOT_FOUND", `Work order ${body.workOrderId} not found`);
-      }
-      if (workOrder.line !== body.line) {
-        throw new AppError(409, "WORK_ORDER_LINE_MISMATCH", `Work order ${body.workOrderId} is assigned to ${workOrder.line}, not ${body.line}`);
-      }
-    }
-
-    if (body.lotId) {
-      const lot = await prisma.materialLot.findUnique({
-        where: { id: body.lotId },
-        select: {
-          line: true
-        }
-      });
-      if (!lot) {
-        throw new AppError(404, "LOT_NOT_FOUND", `Material lot ${body.lotId} not found`);
-      }
-      if (lot.line !== body.line) {
-        throw new AppError(409, "LOT_LINE_MISMATCH", `Lot ${body.lotId} is assigned to ${lot.line}, not ${body.line}`);
-      }
-    }
-
-    const created = await prisma.$transaction(async (tx) => {
-      const nonconformance = await tx.nonconformance.create({
-        data: {
-          line: body.line,
-          machineId: body.machineId,
-          workOrderId: body.workOrderId,
-          lotId: body.lotId,
-          category: body.category.trim(),
-          severity: body.severity.trim(),
-          description: body.description.trim(),
-          createdByUserId: auth.user.id
-        },
-        include: {
-          createdBy: {
-            select: {
-              id: true,
-              displayName: true,
-              email: true
-            }
-          },
-          resolvedBy: {
-            select: {
-              id: true,
-              displayName: true,
-              email: true
-            }
-          }
-        }
-      });
-
-      await createAuditEvent(tx, {
-        actorUserId: auth.user.id,
-        action: "mes.nonconformance_created",
-        entityType: "nonconformance",
-        entityId: nonconformance.id,
-        metadata: {
-          line: nonconformance.line,
-          machineId: nonconformance.machineId,
-          workOrderId: nonconformance.workOrderId,
-          lotId: nonconformance.lotId,
-          severity: nonconformance.severity
-        }
-      });
-
-      return nonconformance;
+    const created = await createNonconformance({
+      actorUserId: auth.user.id,
+      line: body.line,
+      machineId: body.machineId,
+      workOrderId: body.workOrderId,
+      lotId: body.lotId,
+      category: body.category,
+      severity: body.severity,
+      description: body.description
     });
 
     res.status(201).json({
@@ -543,7 +241,7 @@ mesRouter.post("/mes/nonconformances", requirePermission("mes:execute"), async (
   }
 });
 
-mesRouter.get("/mes/nonconformances", requirePermission("mes:read"), async (req, res, next) => {
+qualityRoutes.get("/mes/nonconformances", requirePermission("mes:read"), async (req, res, next) => {
   try {
     const query = nonconformanceListQuerySchema.parse(req.query);
     assertLineScope(req, query.line);
@@ -552,32 +250,13 @@ mesRouter.get("/mes/nonconformances", requirePermission("mes:read"), async (req,
       await assertMachineMatchesLine(query.machineId, query.line);
     }
 
-    const items = await prisma.nonconformance.findMany({
-      where: {
-        line: query.line,
-        status: query.status,
-        machineId: query.machineId,
-        workOrderId: query.workOrderId,
-        lotId: query.lotId
-      },
-      orderBy: { createdAt: "desc" },
-      take: query.limit,
-      include: {
-        createdBy: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true
-          }
-        },
-        resolvedBy: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true
-          }
-        }
-      }
+    const items = await listNonconformances({
+      line: query.line,
+      status: query.status,
+      machineId: query.machineId,
+      workOrderId: query.workOrderId,
+      lotId: query.lotId,
+      limit: query.limit
     });
 
     res.status(200).json({
@@ -604,72 +283,18 @@ mesRouter.get("/mes/nonconformances", requirePermission("mes:read"), async (req,
   }
 });
 
-mesRouter.patch("/mes/nonconformances/:nonconformanceId/status", requirePermission("mes:manage"), async (req, res, next) => {
+qualityRoutes.patch("/mes/nonconformances/:nonconformanceId/status", requirePermission("mes:manage"), async (req, res, next) => {
   try {
     const auth = requireAuthContext(req);
     const { nonconformanceId } = nonconformanceParamsSchema.parse(req.params);
     const body = nonconformanceStatusBodySchema.parse(req.body);
 
-    const existing = await prisma.nonconformance.findUnique({
-      where: { id: nonconformanceId }
-    });
-
-    if (!existing) {
-      throw new AppError(404, "NONCONFORMANCE_NOT_FOUND", `Nonconformance ${nonconformanceId} not found`);
-    }
-
-    assertLineScope(req, existing.line);
-
-    if (!canTransitionStatus(existing.status, body.status, validNonconformanceTransitions)) {
-      throw new AppError(409, "INVALID_NONCONFORMANCE_STATUS_TRANSITION", `Cannot transition ${existing.status} -> ${body.status}`);
-    }
-
-    const updated = await prisma.$transaction(async (tx) => {
-      const next = await tx.nonconformance.update({
-        where: { id: existing.id },
-        data: {
-          status: body.status,
-          disposition: body.disposition === undefined ? existing.disposition : body.disposition?.trim(),
-          resolvedAt:
-            body.status === NonconformanceStatus.resolved || body.status === NonconformanceStatus.closed
-              ? new Date()
-              : existing.resolvedAt,
-          resolvedByUserId:
-            body.status === NonconformanceStatus.resolved || body.status === NonconformanceStatus.closed
-              ? auth.user.id
-              : existing.resolvedByUserId
-        },
-        include: {
-          createdBy: {
-            select: {
-              id: true,
-              displayName: true,
-              email: true
-            }
-          },
-          resolvedBy: {
-            select: {
-              id: true,
-              displayName: true,
-              email: true
-            }
-          }
-        }
-      });
-
-      await createAuditEvent(tx, {
-        actorUserId: auth.user.id,
-        action: "mes.nonconformance_status_updated",
-        entityType: "nonconformance",
-        entityId: next.id,
-        metadata: {
-          fromStatus: existing.status,
-          toStatus: next.status,
-          disposition: next.disposition
-        }
-      });
-
-      return next;
+    const { updated } = await updateNonconformanceStatus({
+      actorUserId: auth.user.id,
+      nonconformanceId,
+      status: body.status,
+      disposition: body.disposition,
+      assertLineAccess: (line) => assertLineScope(req, line)
     });
 
     res.status(200).json({

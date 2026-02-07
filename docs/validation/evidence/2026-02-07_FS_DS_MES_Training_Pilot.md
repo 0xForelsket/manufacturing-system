@@ -19,7 +19,7 @@
 
 ## Design Specification (DS)
 ### Architecture Components
-- API: Express routes in `src/routes/mes.ts`, `src/routes/work-instructions.ts`, `src/routes/skills.ts`, `src/routes/audit.ts`
+- API: Express routes in `src/routes/mes/*.routes.ts`, `src/routes/work-instructions.ts`, `src/routes/skills.ts`, `src/routes/audit.ts`
 - Database: Prisma models for exceptions, escalation policy/events, shift handovers/entries, instruction/skills/auth/audit
 - Queue/Worker: periodic worker in `src/workers/mes-exception-escalation-worker.ts`
 - Audit subsystem: immutable event write path in `src/services/audit.ts` and query route `/audit-events`
