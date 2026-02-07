@@ -1,4 +1,4 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { InstructionVersionStatus, Prisma, ScopeType, SignatureMeaning, SignatureMethod } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
@@ -149,6 +149,7 @@ function diffInstructionContent(baseContent: unknown, targetContent: unknown): I
 }
 
 export const workInstructionRouter = Router();
+const publishJsonParser = express.json({ limit: "512kb" });
 
 workInstructionRouter.get("/work-instructions", requirePermission("work_instruction:read"), async (req, res, next) => {
   try {
@@ -406,6 +407,7 @@ workInstructionRouter.get(
 
 workInstructionRouter.post(
   "/work-instructions/:instructionId/publish",
+  publishJsonParser,
   requirePermission("work_instruction:manage"),
   async (req, res, next) => {
     try {

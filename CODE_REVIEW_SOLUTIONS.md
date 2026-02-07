@@ -5,6 +5,24 @@
 
 ---
 
+## Quick Status Checklist (Current)
+
+- [x] P0 - Break Up the God File (`mes.ts`)
+- [x] P0 - Extract a Service Layer
+- [x] P0 - Eliminate Prisma Include Duplication
+- [x] P1 - Add Cursor-Based Pagination (target endpoints)
+- [ ] P1 - Fix Bulk Operation Atomicity (intentionally deferred; partial-success kept)
+- [x] P1 - Constrain `z.unknown()` Payloads
+- [x] P1 - Add Security Hardening Middleware
+- [x] P1 - Unit Test Coverage for Business Logic (focused coverage expanded in `tests/unit/services/mes`)
+- [x] P2 - Deduplicate Shared Utility Functions
+- [x] P2 - Fix `AppError` Class Name
+- [x] P2 - Generate OpenAPI from Zod Schemas
+- [ ] P2 - Squash Migration History
+- [x] P2 - Scope `express.json()` Limits Per Route
+
+---
+
 ## Table of Contents
 
 1. [P0 - Break Up the God File (`mes.ts`)](#p0---break-up-the-god-file-mests)

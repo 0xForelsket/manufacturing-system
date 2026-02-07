@@ -1,4 +1,4 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { assertLineScope, requireAuthContext } from "../../auth/permissions.js";
 import { requirePermission } from "../../middleware/rbac.js";
 import {
@@ -15,8 +15,9 @@ import {
 } from "./schemas.js";
 
 export const integrationRoutes = Router();
+const integrationSyncJsonParser = express.json({ limit: "256kb" });
 
-integrationRoutes.post("/mes/integration-sync", requirePermission("mes:manage"), async (req, res, next) => {
+integrationRoutes.post("/mes/integration-sync", integrationSyncJsonParser, requirePermission("mes:manage"), async (req, res, next) => {
   try {
     const auth = requireAuthContext(req);
     const body = integrationCreateBodySchema.parse(req.body);

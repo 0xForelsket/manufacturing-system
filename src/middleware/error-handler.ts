@@ -20,6 +20,52 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     path: request.path
   };
 
+  if (
+    typeof err === "object" &&
+    err !== null &&
+    "type" in err &&
+    (err as { type?: unknown }).type === "entity.too.large"
+  ) {
+    logger.warn(
+      {
+        ...context,
+        code: "PAYLOAD_TOO_LARGE"
+      },
+      "Request payload exceeded configured limit"
+    );
+    res.status(413).json({
+      error: {
+        code: "PAYLOAD_TOO_LARGE",
+        message: "Request payload exceeded configured limit"
+      }
+    });
+    return;
+  }
+
+  if (
+    err instanceof SyntaxError &&
+    typeof err === "object" &&
+    err !== null &&
+    "status" in err &&
+    (err as { status?: unknown }).status === 400 &&
+    "body" in err
+  ) {
+    logger.warn(
+      {
+        ...context,
+        code: "INVALID_JSON_BODY"
+      },
+      "Request body is not valid JSON"
+    );
+    res.status(400).json({
+      error: {
+        code: "INVALID_JSON_BODY",
+        message: "Request body is not valid JSON"
+      }
+    });
+    return;
+  }
+
   if (err instanceof ZodError) {
     logger.warn(
       {

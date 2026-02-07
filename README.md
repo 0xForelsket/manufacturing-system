@@ -50,6 +50,8 @@ docker compose up -d postgres redis minio
 cp .env.example .env
 ```
 
+Set `CORS_ORIGIN` to your allowed frontend origin list if you are not using local defaults.
+
 4. Run migrations + seed.
 
 ```bash
@@ -123,6 +125,7 @@ bun run test
 bun run build
 bun run openapi:lint
 bun run openapi:generate
+bun run openapi:check
 bun run web:lint
 bun run web:build
 bun run test:e2e
