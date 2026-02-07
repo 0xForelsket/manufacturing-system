@@ -56,13 +56,13 @@ const queryBooleanSchema = z.preprocess((value) => {
   return value;
 }, z.boolean());
 
-const mesKpiQuerySchema = z.object({
+export const mesKpiQuerySchema = z.object({
   line: z.string().min(1),
   machineId: z.string().min(1).optional(),
   windowMinutes: z.coerce.number().int().min(5).max(720).default(60)
 });
 
-const workOrderCreateBodySchema = z.object({
+export const workOrderCreateBodySchema = z.object({
   line: z.string().min(1),
   machineId: z.string().min(1).optional(),
   orderCode: z.string().min(1).max(80),
@@ -84,7 +84,7 @@ const workOrderCreateBodySchema = z.object({
   ).min(1).max(50)
 });
 
-const workOrderListQuerySchema = z.object({
+export const workOrderListQuerySchema = z.object({
   line: z.string().min(1),
   machineId: z.string().min(1).optional(),
   status: z.nativeEnum(WorkOrderStatus).optional(),
@@ -92,11 +92,11 @@ const workOrderListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50)
 });
 
-const workOrderParamsSchema = z.object({
+export const workOrderParamsSchema = z.object({
   workOrderId: z.string().min(1)
 });
 
-const workOrderStatusBodySchema = z.object({
+export const workOrderStatusBodySchema = z.object({
   status: z.nativeEnum(WorkOrderStatus),
   reason: z.string().max(1_000).optional(),
   credential: z.string().min(1).optional(),
@@ -104,17 +104,17 @@ const workOrderStatusBodySchema = z.object({
   deviceId: z.string().max(120).optional()
 });
 
-const operationParamsSchema = z.object({
+export const operationParamsSchema = z.object({
   workOrderId: z.string().min(1),
   operationId: z.string().min(1)
 });
 
-const operationStatusBodySchema = z.object({
+export const operationStatusBodySchema = z.object({
   status: z.nativeEnum(WorkOrderOperationStatus),
   assignedUserId: z.string().min(1).nullable().optional()
 });
 
-const productionEventBodySchema = z.object({
+export const productionEventBodySchema = z.object({
   type: z.nativeEnum(ProductionEventType),
   quantity: z.coerce.number().int().positive().optional(),
   note: z.string().max(1_000).optional(),
@@ -450,7 +450,7 @@ const plannerTemplateUpdateBodySchema = z.object({
   scheduleDefaults: plannerScheduleDefaultsSchema.optional()
 });
 
-const workOrderListCursorSchema = z.object({
+export const workOrderListCursorSchema = z.object({
   workOrderId: z.string().min(1)
 });
 
@@ -605,14 +605,14 @@ const pmTaskStatusBodySchema = z.object({
   resolutionNote: z.string().max(1_000).optional()
 });
 
-const validWorkOrderTransitions: Record<WorkOrderStatus, WorkOrderStatus[]> = {
+export const validWorkOrderTransitions: Record<WorkOrderStatus, WorkOrderStatus[]> = {
   planned: ["in_progress", "cancelled"],
   in_progress: ["completed", "cancelled"],
   completed: [],
   cancelled: []
 };
 
-const validOperationTransitions: Record<WorkOrderOperationStatus, WorkOrderOperationStatus[]> = {
+export const validOperationTransitions: Record<WorkOrderOperationStatus, WorkOrderOperationStatus[]> = {
   planned: ["in_progress", "completed", "skipped"],
   in_progress: ["completed", "skipped"],
   completed: [],
@@ -652,7 +652,7 @@ const validPmTaskTransitions: Record<PmTaskStatus, PmTaskStatus[]> = {
   cancelled: []
 };
 
-function canTransitionStatus<T extends string>(from: T, to: T, transitions: Record<T, T[]>): boolean {
+export function canTransitionStatus<T extends string>(from: T, to: T, transitions: Record<T, T[]>): boolean {
   if (from === to) {
     return true;
   }
@@ -763,7 +763,7 @@ async function resolveSnoozeUntilFromNextShift(line: string, now: Date): Promise
   return new Date(now.getTime() + 8 * 60 * 60 * 1000);
 }
 
-async function assertMachineMatchesLine(machineId: string, line: string): Promise<void> {
+export async function assertMachineMatchesLine(machineId: string, line: string): Promise<void> {
   const machine = await prisma.machine.findUnique({ where: { id: machineId } });
   if (!machine) {
     throw new AppError(404, "MACHINE_NOT_FOUND", `Machine ${machineId} not found`);
@@ -774,7 +774,7 @@ async function assertMachineMatchesLine(machineId: string, line: string): Promis
   }
 }
 
-async function isUserEligibleForLine(userId: string, line: string): Promise<boolean> {
+export async function isUserEligibleForLine(userId: string, line: string): Promise<boolean> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
@@ -804,7 +804,7 @@ async function isUserEligibleForLine(userId: string, line: string): Promise<bool
   });
 }
 
-function deriveScheduledEndAt(
+export function deriveScheduledEndAt(
   scheduledStartAt: Date | null | undefined,
   plannedDurationMinutes: number | null | undefined
 ): Date | null {
@@ -993,7 +993,7 @@ function buildPmLockoutMap(
   );
 }
 
-async function assertPlanningLockouts(params: {
+export async function assertPlanningLockouts(params: {
   line: string;
   machineId: string | null;
   scheduledStartAt: Date | null;
@@ -1081,7 +1081,7 @@ function isLatePlannedWorkOrder(order: {
   return false;
 }
 
-function mapWorkOrder(order: {
+export function mapWorkOrder(order: {
   id: string;
   line: string;
   machineId: string | null;
